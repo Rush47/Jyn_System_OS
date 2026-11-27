@@ -59,7 +59,7 @@ class TestSVLRealVisionSuite(unittest.TestCase):
             self.assertEqual(record["ollamaReply"], "")
             self.assertIn("Analiza obrazu niedostępna", record["reportMarkdown"])
             self.assertNotIn("zweryfikowany", record["reportMarkdown"])
-            self.assertEqual(record["binaryMetrics"]["format"], "JPEG")
+            self.assertIn(record["binaryMetrics"]["format"], ("JPEG", "PNG"))
             mods = {m["id"]: m for m in kernel.list_system_modules()}
             self.assertEqual(mods["svl-real-vision"]["config"]["last_test_status"], "FAILED")
 

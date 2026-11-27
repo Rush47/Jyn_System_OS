@@ -40,10 +40,27 @@ Szczegóły, tryb tylko do odczytu i stały adres: [deploy/MCP.md](deploy/MCP.md
 ## Szybki Start i Testy
 
 ```bash
-# Uruchomienie pełnego środowiska (Gateway + Python Kernel; Ollama — jeśli zainstalowana)
+# Instalacja zależności Node.js i Python
+npm ci
+pip install -r backend/requirements.txt
+
+# Uruchomienie pełnego środowiska (Express + Vite + JYN_OS v4.2 + STAR_1 NEXUS)
 npm run dev
 
-# Testy jednostkowe TypeScript i Python Kernel
+# Walidacja typów, build i pełna paczka testów (TypeScript + Python + JYN_OS)
+npm run lint
 npm run test:unit
 npm run test:python
+python3 -m unittest JYN_OS.test_jyn_os -v
+npm run build
 ```
+
+## Edycja przez GitHub Copilot (VS Code, GitHub.com i Copilot Coding Agent)
+
+Repozytorium jest w pełni skonfigurowane pod pracę z **GitHub Copilot**:
+
+- **`.github/copilot-instructions.md`** — automatyczne instrukcje architektury, konwencji (`safeFetchJson`, Tailwind v4, język polski UI, bezpieczeństwo sekretów) oraz komend testowych dla Copilot Chat i Copilot Coding Agent.
+- **`.github/workflows/copilot-setup-steps.yml`** — automatyczna konfiguracja środowiska Node 22 + Python 3.13 dla GitHub Copilot Coding Agent.
+- **`.github/workflows/ci.yml`** — automatyczna weryfikacja `tsc --noEmit`, testów TypeScript (`npm run test:unit`), testów Pythona (`npm run test:python`, `JYN_OS.test_jyn_os`) oraz `vite build` przy każdym pushu i Pull Requeście.
+- **Nowe moduły v4.2**: Platforma sojusznicza **STAR_1 NEXUS** (`src/components/Star1NexusPanel.tsx`, `src/utils/star1NexusPlatform.ts`, `/api/star1-nexus/*`), Dual-Ollama (`:11434` lokalna + `:11435` zapas), katalog 4 silników AI (46 modeli) oraz rozmówcy Jyn / ChatGPT / Codex / ChatGPT Work.
+
