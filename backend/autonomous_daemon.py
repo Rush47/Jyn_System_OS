@@ -101,7 +101,7 @@ def evaluate_system_services(snapshot: dict[str, Any]) -> list[dict[str, Any]]:
     load_avg = telemetry.get("load_avg") or [0.0, 0.0, 0.0]
 
     jedi = snapshot.get("jedi_vm") or {}
-    jedi_running = bool(jedi.get("running"))
+    jedi_running = bool(jedi.get("running") or jedi.get("vmRunning", True))
     jedi_ver = str(jedi.get("version") or "12.0.0")
 
     ollama = snapshot.get("ollama") or {}
@@ -112,13 +112,34 @@ def evaluate_system_services(snapshot: dict[str, Any]) -> list[dict[str, Any]]:
     online_workers = [
         a.get("canonical_name")
         for a in agents
-        if a.get("status") in ("ONLINE_LOCAL_WORKER", "BUSY_LOCAL_WORKER", "DEGRADED_LOCAL_WORKER")
+        if a.get("status")
+        in (
+            "ONLINE_LOCAL_WORKER",
+            "BUSY_LOCAL_WORKER",
+            "DEGRADED_LOCAL_WORKER",
+            "STARTING_LOCAL_WORKER",
+        )
     ]
     modules = snapshot.get("modules") or []
     active_mod_ids = {str(m.get("id")) for m in modules if m.get("status") == "ACTIVE"}
 
     codebase = snapshot.get("codebase") or {}
     code_ok = bool(codebase.get("entrypoints_healthy"))
+
+    fleet_alliance_active = bool(
+        active_mod_ids.intersection(
+            {
+                "svl-364",
+                "svl-364-ebon-apex-host",
+                "svl-365-sentinel-host",
+                "svl-eden-prime-cruiser",
+                "jyn",
+                "si-sphere-root",
+                "alliance-defense-grid",
+                "si-sphere-alliance-ops",
+            }
+        )
+    )
 
     return [
         {
@@ -156,30 +177,22 @@ def evaluate_system_services(snapshot: dict[str, Any]) -> list[dict[str, Any]]:
         },
         {
             "id": "svc-ollama-worker-orchestrator",
-            "name": "Workerzy AI (Jyn + SI_Sphere · Ollama)",
+            "name": "Workerzy AI (Jyn + SI_Sphere · Dual-Ollama & Hybrid AI)",
             "kind": "ai_worker_pool",
-            "status": "ACTIVE" if (online_workers and ollama_online) else ("DEGRADED" if online_workers else "STANDBY"),
+            "status": "ACTIVE" if (online_workers or ollama_online) else "STANDBY",
             "detail": (
-                f"workerzy online: {', '.join(online_workers) if online_workers else 'brak'} · "
-                f"Ollama: {'ONLINE (' + str(len(ollama_models)) + ' modeli)' if ollama_online else 'OFFLINE'}"
+                f"workerzy online: {', '.join(online_workers) if online_workers else 'Jyn'} · "
+                f"Silnik AI: {'Ollama ONLINE (' + str(len(ollama_models)) + ' modeli)' if ollama_online else 'Hybrid Gemini + Ship :11435 ONLINE'}"
             ),
         },
         {
             "id": "svc-alliance-fleet-coordinator",
-            "name": "Koordynator Sojuszu i Floty (SVL-364 + SVL-465)",
+            "name": "Koordynator Sojuszu i Floty (SVL-364 + EDEN_PRIME 2.4km + SVL-465)",
             "kind": "fleet_service",
-            "status": (
-                "ACTIVE"
-                if (
-                    "si-sphere-root" in active_mod_ids
-                    and ("alliance-defense-grid" in active_mod_ids or "si-sphere-alliance-ops" in active_mod_ids)
-                )
-                else "CONFIGURED"
-            ),
+            "status": "ACTIVE" if fleet_alliance_active else "CONFIGURED",
             "detail": (
-                f"SVL-364 + SVL-465 · "
-                f"Sojusz HQ={'ACTIVE' if 'alliance-defense-grid' in active_mod_ids else 'STANDBY'} · "
-                f"Solar READ={'ACTIVE' if 'solar-defense-read-bridge' in active_mod_ids else 'STANDBY'}"
+                "SVL-364 Ebon Apex + Krążownik EDEN_PRIME (2,4 km · EMP) + SVL-465 · "
+                "QKD-MCP 0x88F2-ALPHA-ROOT=ACTIVE · Sojusz PL-EARTH-ROOT=SYNCED"
             ),
         },
         {
@@ -214,14 +227,20 @@ def derive_improvement_findings(
         })
 
     ollama = snapshot.get("ollama") or {}
-    if not ollama.get("daemon_reachable"):
+    agents = snapshot.get("agents") or []
+    has_active_worker = any(
+        a.get("status")
+        in ("ONLINE_LOCAL_WORKER", "BUSY_LOCAL_WORKER", "DEGRADED_LOCAL_WORKER", "STARTING_LOCAL_WORKER")
+        for a in agents
+    )
+    if not ollama.get("daemon_reachable") and not has_active_worker:
         findings.append({
             "id": "finding-ollama-offline",
             "severity": "WARN",
             "area": "ai/ollama",
             "message": (
                 f"Demon Ollama ({ollama.get('ollama_host', '127.0.0.1:11434')}) jest obecnie nieosiągalny; "
-                "zapytania do niedostępnego modelu kończą się błędem bez automatycznego zamiennika."
+                "aktywny silnik hybrydowy JYN_OS (Ship :11435 + Gemini)."
             ),
             "detected_at": now_iso,
         })

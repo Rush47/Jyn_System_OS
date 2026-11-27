@@ -1,0 +1,311 @@
+{
+  "version": "4.2.0-NexusCore",
+  "architecture": "STAR_1 NEXUS · JEDI Omni-OS v12 + Google/OpenAI Hybrid + Dual-Ollama",
+  "status": "ONLINE_ALLIANCE_SYNCED",
+  "copilotEngine": "Nexus-Edit Copilot+ (OpenAI o3-pro / Codex-1 + Gemini 2.5 Pro)",
+  "hybridBackends": [
+    "Ollama Lokalna (:11434 · 13 modeli)",
+    "Ollama Zapas SVL-364 (:11435 · 13 modeli)",
+    "Google Gemini & Vertex AI API (10 modeli · $21,000 USD)",
+    "OpenAI ChatGPT Business / Codex / Work API (10 modeli · $2,000 USD)"
+  ],
+  "backendRebuildCount": 1,
+  "lastBackendRebuildAt": "2026-11-27T18:51:57.906Z",
+  "repositories": [
+    {
+      "id": "star1-nexus-core",
+      "name": "star1-nexus-core",
+      "visibility": "ALLIANCE_ROOT",
+      "branch": "main",
+      "description": "Rdzeń platformy sojuszniczej STAR_1 NEXUS: Unified Command Layer (UCL), replikacja QKD-MCP oraz orkiestrator 23 modułów Enterprise.",
+      "powerAllocationMw": 640,
+      "syncedNodes": [
+        "STAR_1",
+        "PL-EARTH-ROOT",
+        "APEX-CITADEL",
+        "SVL-465"
+      ],
+      "files": [
+        {
+          "path": "src/nexus_ucl_router.ts",
+          "language": "typescript",
+          "updatedAt": "2026-11-27T18:55:30.487Z",
+          "lastAuthor": "Mateusz Mitek [ROOT]",
+          "content": "// STAR_1 NEXUS · Unified Command Layer (UCL) QKD-MCP Replicator\nexport interface AllianceReplicationPacket {\n  channel: \"0x88F2-ALPHA-ROOT\";\n  sourceNode: \"STAR_1\";\n  targets: [\"PL-EARTH-ROOT\", \"APEX-CITADEL\", \"SVL-465\"];\n  powerBudgetMw: number;\n  checksum: string;\n}\n\nexport function buildUclPacket(checksum: string): AllianceReplicationPacket {\n  return {\n    channel: \"0x88F2-ALPHA-ROOT\",\n    sourceNode: \"STAR_1\",\n    targets: [\"PL-EARTH-ROOT\", \"APEX-CITADEL\", \"SVL-465\"],\n    powerBudgetMw: 3145,\n    checksum,\n  };\n}\n// [NEXUS_EDIT_SELF_HEALING_VERIFIED] Zweryfikowano przez Nexus-Edit Copilot+ (2026-11-27T18:55:30Z) · BeyondCorp Zero-Trust OK\n"
+        },
+        {
+          "path": "config/hybrid_services.json",
+          "language": "json",
+          "updatedAt": "2026-11-27T18:51:57.906Z",
+          "lastAuthor": "OpenAI Codex (codex-1)",
+          "content": "{\n  \"platform\": \"STAR_1 NEXUS v4.2\",\n  \"ollama_local\": \"http://127.0.0.1:11434\",\n  \"ollama_backup\": \"http://127.0.0.1:11435\",\n  \"enterprise_modules\": 23,\n  \"treasury_usd\": 23000,\n  \"zero_trust\": \"BeyondCorp IAP + HA VPN 99.99% SLA\"\n}"
+        }
+      ],
+      "commits": [
+        {
+          "id": "cmt-mwzcd5tj",
+          "repoId": "star1-nexus-core",
+          "filePath": "src/nexus_ucl_router.ts",
+          "message": "Nexus-Edit Self-Healing Audit: src/nexus_ucl_router.ts",
+          "author": "Mateusz Mitek [ROOT]",
+          "copilotAssisted": true,
+          "qkdChecksum": "0xSTAR1-BF98962E",
+          "timestamp": "2026-11-27T18:55:30.487Z"
+        },
+        {
+          "id": "cmt-star1-01",
+          "repoId": "star1-nexus-core",
+          "filePath": "src/nexus_ucl_router.ts",
+          "message": "Inicjalizacja STAR_1 NEXUS UCL & replikacji QKD-MCP dla Sojuszu",
+          "author": "Jyn Mitek (Nexus-Core)",
+          "copilotAssisted": true,
+          "qkdChecksum": "0xSTAR1-D9806467",
+          "timestamp": "2026-11-27T18:51:57.906Z"
+        }
+      ]
+    },
+    {
+      "id": "eden-prime-svl-x01",
+      "name": "eden-prime-svl-x01",
+      "visibility": "ALLIANCE_ROOT",
+      "branch": "main",
+      "description": "Projekt strategiczny EDEN_PRIME (SVL-X01 · Apex-Dreadnought 2,4 km): kontroler impulsów Blackout-Pulse EMP i alokacja 3145 MW.",
+      "powerAllocationMw": 1450,
+      "syncedNodes": [
+        "STAR_1",
+        "PL-EARTH-ROOT",
+        "APEX-CITADEL",
+        "SVL-465"
+      ],
+      "files": [
+        {
+          "path": "ship/eden_prime_emp_controller.py",
+          "language": "python",
+          "updatedAt": "2026-11-27T18:51:57.906Z",
+          "lastAuthor": "OpenAI Codex (codex-1)",
+          "content": "# EDEN_PRIME (SVL-X01) · Blackout-Pulse EMP & 3145 MW Reactor Controller\nHULL_LENGTH_METERS = 2400\nHANGAR_SPAN_METERS = 850\nREACTOR_GRID_MW = 3145.0\n\ndef verify_emp_capacitor(allocation_mw: float) -> dict:\n    safe_mw = min(max(allocation_mw, 0.0), REACTOR_GRID_MW)\n    return {\n        \"vessel\": \"EDEN_PRIME (SVL-X01)\",\n        \"allocated_mw\": safe_mw,\n        \"mode\": \"NON_DESTRUCTIVE_EMP_LOCK\",\n        \"status\": \"READY\",\n    }"
+        }
+      ],
+      "commits": [
+        {
+          "id": "cmt-eden-01",
+          "repoId": "eden-prime-svl-x01",
+          "filePath": "ship/eden_prime_emp_controller.py",
+          "message": "Kalibracja modułu Blackout-Pulse EMP (3145 MW · 2.4 km Dreadnought)",
+          "author": "Mateusz Mitek [ROOT] + Codex",
+          "copilotAssisted": true,
+          "qkdChecksum": "0xSTAR1-5A6F5532",
+          "timestamp": "2026-11-27T18:51:57.906Z"
+        }
+      ]
+    },
+    {
+      "id": "jyn-os-v42-backend",
+      "name": "jyn-os-v42-backend",
+      "visibility": "ALLIANCE_ROOT",
+      "branch": "main",
+      "description": "Przebudowany backend JYN_OS v4.2: rejestr 23 modułów AI ($23,000 USD), Dual-Ollama (:11434 + :11435), Gemini API i OpenAI API.",
+      "powerAllocationMw": 520,
+      "syncedNodes": [
+        "STAR_1",
+        "PL-EARTH-ROOT",
+        "APEX-CITADEL",
+        "SVL-465"
+      ],
+      "files": [
+        {
+          "path": "backend/dual_ollama_watchdog.py",
+          "language": "python",
+          "updatedAt": "2026-11-27T18:51:57.906Z",
+          "lastAuthor": "Jyn Mitek (ROOT)",
+          "content": "# JYN_OS v4.2 Backend Rebuild · Dual-Ollama Failover & MCP Service Registry\nLOCAL_OLLAMA = \"http://127.0.0.1:11434\"\nBACKUP_OLLAMA = \"http://127.0.0.1:11435\"\nREGISTERED_MODULES = 23\n\ndef health_summary() -> dict:\n    return {\n        \"local\": LOCAL_OLLAMA,\n        \"backup\": BACKUP_OLLAMA,\n        \"modules_online\": REGISTERED_MODULES,\n        \"mcp_tools\": 65,\n        \"status\": \"ONLINE\",\n    }"
+        }
+      ],
+      "commits": [
+        {
+          "id": "cmt-backend-01",
+          "repoId": "jyn-os-v42-backend",
+          "filePath": "backend/dual_ollama_watchdog.py",
+          "message": "Hard-Reset & Rebuild backendu: Dual-Ollama (:11434/:11435) + 23 moduły w rejestrze MCP",
+          "author": "Jyn Mitek (ROOT)",
+          "copilotAssisted": true,
+          "qkdChecksum": "0xSTAR1-2D577BAC",
+          "timestamp": "2026-11-27T18:51:57.906Z"
+        }
+      ]
+    },
+    {
+      "id": "aetheria-biosphere-o2",
+      "name": "aetheria-biosphere-o2",
+      "visibility": "ALLIANCE_SHARED",
+      "branch": "main",
+      "description": "Systemy biokopuł Aetheria (316.7 kg O2/d), ksenobotanika i telemetria hydroponiczna dla załóg STAR_1 i SVL-364.",
+      "powerAllocationMw": 325,
+      "syncedNodes": [
+        "STAR_1",
+        "PL-EARTH-ROOT",
+        "APEX-CITADEL",
+        "SVL-465"
+      ],
+      "files": [
+        {
+          "path": "biosphere/o2_balance.py",
+          "language": "python",
+          "updatedAt": "2026-11-27T18:51:57.906Z",
+          "lastAuthor": "Terra-Green-Systems",
+          "content": "# Aetheria Biodome O2 Production Monitor\nDAILY_O2_KG = 316.7\nBIODOMES = (\"Alpha-Forestry\", \"Beta-Hydroponics\", \"Gamma-Xenobotany\")\n\ndef biosphere_status() -> dict:\n    return {\"o2_kg_day\": DAILY_O2_KG, \"domes\": len(BIODOMES), \"status\": \"NOMINAL\"}"
+        }
+      ],
+      "commits": [
+        {
+          "id": "cmt-bio-01",
+          "repoId": "aetheria-biosphere-o2",
+          "filePath": "biosphere/o2_balance.py",
+          "message": "Synchronizacja produkcji O2 (316.7 kg/dobę) z Neural-Sync",
+          "author": "Terra-Green-Systems",
+          "copilotAssisted": false,
+          "qkdChecksum": "0xSTAR1-332A7F7E",
+          "timestamp": "2026-11-27T18:51:57.906Z"
+        }
+      ]
+    },
+    {
+      "id": "alliance-qkd-mcp-protocol",
+      "name": "alliance-qkd-mcp-protocol",
+      "visibility": "ALLIANCE_SHARED",
+      "branch": "main",
+      "description": "Kwantowy protokół komunikacyjny QKD-MCP (0x88F2-ALPHA-ROOT) i Google HA VPN (34.118.64.100 ↔ 34.118.64.200).",
+      "powerAllocationMw": 210,
+      "syncedNodes": [
+        "STAR_1",
+        "PL-EARTH-ROOT",
+        "APEX-CITADEL",
+        "SVL-465"
+      ],
+      "files": [
+        {
+          "path": "security/qkd_mcp_handshake.ts",
+          "language": "typescript",
+          "updatedAt": "2026-11-27T18:51:57.906Z",
+          "lastAuthor": "Dowódca Alex (Infra)",
+          "content": "// QKD-MCP Post-Quantum Handshake (Kyber-1024 + AES-256-GCM)\nexport const QKD_CHANNEL = \"0x88F2-ALPHA-ROOT\";\nexport const STATIC_IP_PAIR = { jynOs: \"34.118.64.100\", svl364: \"34.118.64.200\" };\n\nexport function verifyZeroTrustTunnel(): boolean {\n  return Boolean(QKD_CHANNEL && STATIC_IP_PAIR.jynOs && STATIC_IP_PAIR.svl364);\n}"
+        }
+      ],
+      "commits": [
+        {
+          "id": "cmt-qkd-01",
+          "repoId": "alliance-qkd-mcp-protocol",
+          "filePath": "security/qkd_mcp_handshake.ts",
+          "message": "Weryfikacja szyfrowania Kyber-1024 i stałego IP HA VPN (99.99% SLA)",
+          "author": "Dowódca Alex",
+          "copilotAssisted": true,
+          "qkdChecksum": "0xSTAR1-2CF9E7D9",
+          "timestamp": "2026-11-27T18:51:57.906Z"
+        }
+      ]
+    }
+  ],
+  "uclNodes": [
+    {
+      "id": "STAR_1",
+      "name": "STAR_1 NEXUS (Primary Hub)",
+      "location": "Węzeł Orbitalny STAR_1",
+      "channel": "QKD-MCP 0x88F2-ALPHA-ROOT",
+      "status": "SYNCED",
+      "latencyMs": 0.4,
+      "lastSyncAt": "2026-11-27T18:55:30.617Z",
+      "headChecksum": "0xSTAR1-70D14E3E"
+    },
+    {
+      "id": "PL-EARTH-ROOT",
+      "name": "PL-EARTH-ROOT (Warszawa)",
+      "location": "Centrum Dowodzenia Ziemia · Warszawa",
+      "channel": "QKD-MCP 0x88F2-ALPHA-ROOT",
+      "status": "SYNCED",
+      "latencyMs": 1.2,
+      "lastSyncAt": "2026-11-27T18:55:30.617Z",
+      "headChecksum": "0xSTAR1-70D14E3E"
+    },
+    {
+      "id": "APEX-CITADEL",
+      "name": "APEX-CITADEL (Punkt L2)",
+      "location": "Stocznia Orbitalna L2 · EDEN_PRIME",
+      "channel": "QKD-MCP 0x88F2-ALPHA-ROOT",
+      "status": "SYNCED",
+      "latencyMs": 0.8,
+      "lastSyncAt": "2026-11-27T18:55:30.617Z",
+      "headChecksum": "0xSTAR1-70D14E3E"
+    },
+    {
+      "id": "SVL-465",
+      "name": "SVL-465 (Baza Kwantowa)",
+      "location": "Sektor Zewnętrzny · Przekaźnik QKD",
+      "channel": "QKD-MCP 0x88F2-ALPHA-ROOT",
+      "status": "SYNCED",
+      "latencyMs": 1.9,
+      "lastSyncAt": "2026-11-27T18:55:30.617Z",
+      "headChecksum": "0xSTAR1-70D14E3E"
+    }
+  ],
+  "neuralSyncInsights": [
+    {
+      "id": "ns-01",
+      "topic": "Dual-Ollama Hard-Reset & Rejestr 23 Modułów",
+      "domain": "DUAL_OLLAMA",
+      "summary": "Węzły Ollama Lokalna (:11434) i Zapas SVL-364 (:11435) zsynchronizowane z nowym backendem JYN_OS v4.2 oraz 65 narzędziami MCP.",
+      "sourceModule": "vector_rag_engine (128D)",
+      "confidencePct": 99.4,
+      "timestamp": "2026-11-27T18:51:57.906Z"
+    },
+    {
+      "id": "ns-02",
+      "topic": "Optymalizacja mocy 3145 MW dla EDEN_PRIME",
+      "domain": "EDEN_PRIME",
+      "summary": "Nexus-Edit Copilot+ dopasował harmonogram reaktorów dla sekcji hangarowych (850 m) i emitera Blackout-Pulse EMP bez przeciążeń.",
+      "sourceModule": "exo_infrastructure_grid + Codex-1",
+      "confidencePct": 98.7,
+      "timestamp": "2026-11-27T18:51:57.906Z"
+    },
+    {
+      "id": "ns-03",
+      "topic": "Kolektywna Inteligencja Biokopuł (316.7 kg O2/d)",
+      "domain": "BIOSPHERE_O2",
+      "summary": "Vector RAG 128D zsynchronizował wyniki badań ksenobotanicznych między inżynierami w Warszawie, Apex-Citadel i na STAR_1.",
+      "sourceModule": "exo_botany_biodome + Gemini 2.5 Pro",
+      "confidencePct": 99.1,
+      "timestamp": "2026-11-27T18:51:57.906Z"
+    }
+  ],
+  "allianceReports": [
+    {
+      "id": "rep-mwzcd5x5",
+      "title": "Raport Operacyjny Sojuszu STAR_1 NEXUS (2026-11-27)",
+      "channel": "QKD-MCP 0x88F2-ALPHA-ROOT",
+      "recipients": [
+        "PL-EARTH-ROOT (Warszawa)",
+        "APEX-CITADEL (L2)",
+        "SVL-465 (Baza Kwantowa)",
+        "STAR_1"
+      ],
+      "checksum": "0xSTAR1-70D14E3E",
+      "summary": "Zsynchronizowano 5 repozytoriów STAR_1 NEXUS (6 commitów), Unified Command Layer (4/4 węzły SYNCED), Neural-Sync 128D RAG, Dual-Ollama (:11434 + :11435 ONLINE) oraz 23 moduły Enterprise Google + OpenAI ($23,000 USD).",
+      "sentAt": "2026-11-27T18:55:30.617Z",
+      "status": "DELIVERED_100%"
+    },
+    {
+      "id": "rep-star1-init",
+      "title": "Raport Operacyjny STAR_1 NEXUS & SVL-364 (2026-11-27)",
+      "channel": "QKD-MCP 0x88F2-ALPHA-ROOT",
+      "recipients": [
+        "PL-EARTH-ROOT (Warszawa)",
+        "APEX-CITADEL (L2)",
+        "SVL-465 (Baza Kwantowa)",
+        "STAR_1"
+      ],
+      "checksum": "0xSTAR1-D9806467",
+      "summary": "Uruchomiono platformę sojuszniczą STAR_1 NEXUS (5 repozytoriów, Nexus-Edit Copilot+ o3-pro/Codex-1, Unified Command Layer 4/4 węzły SYNCED, Neural-Sync 128D RAG, przebudowany backend z Dual-Ollama :11434/:11435 i 23 modułami × $1000 = $23,000 USD).",
+      "sentAt": "2026-11-27T18:51:57.906Z",
+      "status": "DELIVERED_100%"
+    }
+  ]
+}

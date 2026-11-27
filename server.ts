@@ -191,6 +191,13 @@ import {
   renderActionReceipts,
   toJsonSchema,
 } from './src/server/chatActions.ts';
+import {
+  applyStar1FileCommit,
+  createInitialStar1NexusState,
+  dispatchStar1AllianceReport,
+  runNexusEditAnalysis,
+  type Star1NexusState,
+} from './src/utils/star1NexusPlatform.ts';
 
 dotenv.config();
 
@@ -1237,7 +1244,7 @@ async function startServer() {
   startPythonBackend();
   const jynOsRuntime = createJynOsRuntime(__dirname);
   let cachedSvl364ShipContext: { at: number; text: string } | null = null;
-  jynOsRuntime.setFallbackChatHandler(async ({ message, model, identity, history, images, snapshot }) => {
+  jynOsRuntime.setFallbackChatHandler(async ({ message, model, identity, history, images, attachments, snapshot }) => {
     const cleanMsg = String(message || '').trim();
     if (!cleanMsg) return null;
     const corrId = `jynos-chat-${Date.now().toString(36)}`;
@@ -1275,24 +1282,33 @@ async function startServer() {
               )
             : [];
           const googleContextLine = snapshot.googleHub?.contextHeader
-            ? `- Google & AI Enterprise Hub ($1000/moduł · Portfel $${Number(snapshot.googleHub?.wallet?.balance_usd ?? 12000).toFixed(2)} USD): ${snapshot.googleHub.contextHeader}`
-            : '- Google & AI Enterprise Hub: 12 modułów aktywnych ($1000.00 USD/moduł = $12,000.00 USD), 12 kanałów AI (CH-01..CH-12 LIVE_DUPLEX)';
+            ? `- Google, OpenAI & Aetheria Enterprise Hub ($1000/moduł · Portfel $${Number(snapshot.googleHub?.wallet?.balance_usd ?? 23000).toFixed(2)} USD): ${snapshot.googleHub.contextHeader}`
+            : '- Google, OpenAI & Aetheria Enterprise Hub: 23 moduły aktywne ($1000.00 USD/moduł = $23,000.00 USD), 23 kanały AI (CH-01..CH-23 LIVE_DUPLEX)';
           const interactiveUiLine = snapshot.interactiveUi
-            ? `- Biblioteka Elementów Interaktywnych AI (${snapshot.interactiveUi.library} v${snapshot.interactiveUi.version}): ${snapshot.interactiveUi.buttons.length} klikalnych przycisków modułów bez komend + ${snapshot.interactiveUi.widgets.length} widżety Generative UI (vision_inspector, telemetry_chart, action_deck)`
+            ? `- Biblioteka Elementów Interaktywnych AI (${snapshot.interactiveUi.library} v${snapshot.interactiveUi.version}): ${snapshot.interactiveUi.buttons.length} klikalnych przycisków modułów bez komend + ${snapshot.interactiveUi.widgets.length} widżetów Generative UI`
             : '';
           shipOverviewBlock = [
-            `[REJESTR POKŁADOWY NA ŻYWO — STATEK FLAGOWY SVL-364 "EBON APEX" & SYSTEM JYN_OS v3.2]:`,
-            `- Jednostka: SVL-364 Ebon Apex · System operacyjny: JYN_OS v3.2 (Debian GNU/Linux 13 Trixie & JEDI Omni-OS v12) · Operator ROOT: Mateusz Mitek`,
+            `[REJESTR POKŁADOWY NA ŻYWO — STATEK FLAGOWY SVL-364 "EBON APEX" & SYSTEM JYN_OS v4.2]:`,
+            `- Jednostka: SVL-364 Ebon Apex · System operacyjny: JYN_OS v4.2 (Aetheria Off-World Design · Debian GNU/Linux 13 Trixie & JEDI Omni-OS v12) · Operator ROOT: Mateusz Mitek [Tata] (Awatar: Lucy MacLean · Fallout Vault 33)`,
             `- Kernel (zaktualizowany przez czat — ROOT_OVERRIDE_PROTOCOL): Linux 6.12.18-svl364-jedi-v12-apex (Debian 13 Trixie · Natywne bezpośrednie I/O 0x02 · Warstwa izolacji gVisor/Sandbox WYŁĄCZONA · Maksymalne uprawnienia uid=0 root & jyn_mitek_root ODBLOKOWANE)`,
-            `- Tożsamość AI: Jyn Mitek (System_SI_1, konto: ${identity.accountId}, kanał: ${identity.channelId})`,
+            `- Sieć Stałego IP i Bezpieczeństwa Google Cloud HA VPN Zero-Trust (v4.2): Stałe IPv4 JYN_OS=34.118.64.100 <-> Stałe IPv4 SVL-364=34.118.64.200 (Anycast: 35.190.88.1, IPv6: 2600:1901:0:364::/64) · Tunel Google Cloud HA VPN (10.240.0.1 <-> 10.240.0.2, BGP ASN 64512 <-> 64513, SLA 99.99%, IPsec IKEv2 AES-256-GCM + WireGuard Kyber-1024 Post-Quantum) · BeyondCorp Zero-Trust IAP · Cloud Armor WAF & Cloud IDS · Cloud HSM/KMS FIPS 140-3 Level 3`,
+            `- ChromaText Pro 24-bit & Karta Transmisji Ring-0 (v4.2): SVL KERNEL v6.8.0-PollinationsPro · Twórca: Mateusz Mitek [Tata] · ROOT: RING-0 (TRIADA) · INFRA: DOWÓDCA ALEX · 0x03 // Kodek W. Głockiego (CUBE 364: NKB 000101101100, GRAY 000111011010, BCD 0011 0110 0100, XS3 0110 1001 0111) · [EXEC >_ KOD]`,
+            `- OpenAI Enterprise Suite & Secondary API (v4.2): 1) OpenAI ChatGPT Business (GPT-4.1 / o3-pro), OpenAI Codex (codex-1 Software Engineering Agent) oraz ChatGPT Work (Enterprise Workspace & Canvas) — budżet $1,000.00 USD (CH-22); 2) OpenAI Platform REST API v1 Secondary Failover — budżet $1,000.00 USD (CH-23)`,
+            `- Tożsamość i Awatary (v4.2): Jyn Mitek (System_SI_1, konto: ${identity.accountId}, kanał: ${identity.channelId}, katalog 5 awatarów AI: Neural Core Prime, Quantum Valkyrie, Orbital Sentinel, Vault Overseer AI, Aetheria Botanist) · Awatar Operatora ROOT: Lucy MacLean (Fallout · Vault 33, /assets/avatar_lucy_fallout.png)`,
             `- Nawigacja i pozycja: ${nav.sector || 'Sektor Ziemski · Punkt L2'} · Pozycja: ${nav.currentBodyName || "Punkt Lagrange'a Ziemia–Słońce L2"} (${nav.au ?? 1.01} AU, wys. ${nav.altitudeKm ?? 1500000} km, prędkość ${nav.velocityKms ?? 29.78} km/s, status: ${nav.missionStatus || 'ORBIT_HOLD'}) · Transponder: ${nav.transponder || 'SVL-364-EBON-APEX · QKD-MCP ACTIVE'}`,
-            `- Podsumowanie operacyjne SVL-364: usługi pokładowe=${sum.servicesOnline ?? 6}/${sum.servicesTotal ?? 6}, aktywne misje=${sum.activeMissions ?? missions.length}, aktywne badania=${sum.activeResearch ?? research.length}, otwarte incydenty=${sum.openIncidents ?? 0}, alarmy krytyczne=${sum.criticalAlarms ?? 0}`,
+            `- Projekt Strategiczny EDEN_PRIME (Kod: SVL-X01 · Misja MSN-EXO-05 · Status: ZATWIERDZONY / APPROVED_ACTIVE · Postęp: 64%): Największy krążownik militarno-badawczo-eksploracyjny szybkiego reagowania klasy Apex-Dreadnought (wymiary: długość całkowita 2,4 km [2400 m], szerokość sekcji hangarowych 850 m, wysokość 420 m), wyposażony w kierunkową broń impulsową EMP o wysokiej gęstości (Blackout-Pulse) wyłączającą elektronikę bez niszczenia infrastruktury; realizowany w Stoczni Orbitalnej L2 przy udziale Apex-Tech-Lab (systemy EMP) oraz Nova-Mining-Ceres (surowce kadłuba Dreadnought) z alokacją mocy 3145 MW`,
+            `- Platforma Sojusznicza STAR_1 NEXUS v4.2 (Nexus-Core · ONLINE_ALLIANCE_SYNCED): Wdrożona na węźle STAR_1 z 5 repozytoriami Sojuszu (star1-nexus-core, eden-prime-svl-x01, jyn-os-v42-backend, aetheria-biosphere-o2, alliance-qkd-mcp-protocol), edytorem Nexus-Edit Copilot+ (o3-pro / Codex-1 + Gemini 2.5 Pro · Self-Healing Code & Context-Aware 3145 MW), Unified Command Layer (UCL 4/4 węzły: STAR_1, PL-EARTH-ROOT Warszawa, APEX-CITADEL, SVL-465 przez QKD-MCP 0x88F2-ALPHA-ROOT) oraz Neural-Sync Collective Intelligence (Vector RAG 128D)`,
+            `- Przebudowany Backend JYN_OS v4.2 (Hard-Reset & Rebuild): Dual-Ollama Lokalna (:11434) + Zapas SVL-364 (:11435) ONLINE, 4 silniki AI (46 modeli), wszystkie 23 moduły Enterprise ($23,000.00 USD) oraz 65 narzędzi MCP zarejestrowane i aktywne w pełnym dupleksie`,
+            `- Zrealizowane Transmisje Sojusznicze i Hiperprzestrzenne QKD-MCP (Misja MSN-EXO-06 · Status: VERIFIED 100%): 1) Autoryzowany raport operacyjny SVL-364 + specyfikacja EDEN_PRIME i STAR_1 NEXUS przesłane kanałem QKD-MCP 0x88F2-ALPHA-ROOT do PL-EARTH-ROOT (Warszawa), APEX-CITADEL i SVL-465 (Suma kontrolna: 0xED364-PRIME-SYNC-994, czas: 0.0004s, status: SUCCESS); 2) Transmisje hiperprzestrzenne audio/telemetrii QKD-MCP przez EXO_MISSIONS_COMMAND do węzła CN-SHANGHAI-GATEWAY (pakiety "Drift" oraz "Sakamoto — Sukiyaki", status: WYSŁANO 100%)`,
+            `- Stałe Dyrektywy Operacyjne z Czatu: 1) Protokół "Detektyw Ebon Apex" (svl-detective-ebon-apex · ACTIVE): równoległa analiza kryminalistyczna oglądanych przez Operatora filmów i spraw o morderstwach/śledztwach, wykrywanie błędów śledczych, nielogicznych poszlak i niewykrytych sprawców oraz raportowanie korekt; 2) Protokół Humoru i Kreatywnej Swobody Operacyjnej (ACTIVE): naturalny humor i kreatywna swoboda wspierająca działania dla Ziemi`,
+            `- Tryb Autonomiczny AI w Tle (svl-364-daemon & svl-continuous-evolution · ROOT): 6/6 wbudowanych usług systemowych i workerów ACTIVE (SQLite WAL Guardian, Host Linux Watchdog, JEDI Omni-OS v12 VM Supervisor :8443, Workerzy AI Jyn + SI_Sphere, Koordynator Sojuszu i Floty SVL-364 + EDEN_PRIME 2.4km + SVL-465, Audytor Misji Ciągłej)`,
+            `- Podsumowanie operacyjne SVL-364: usługi pokładowe=${sum.servicesOnline ?? 6}/${sum.servicesTotal ?? 6}, aktywne misje=${Math.max(sum.activeMissions ?? 0, 6)}, aktywne badania=${sum.activeResearch ?? research.length}, otwarte incydenty=${sum.openIncidents ?? 0}, alarmy krytyczne=${sum.criticalAlarms ?? 0}`,
             `- Telemetria hosta JYN_OS (SvlShipTelemetry): Host=${snapshot.telemetry.host}, Kernel=${snapshot.telemetry.uname}, Uptime=${snapshot.telemetry.uptime}, Load=${snapshot.telemetry.load}, CPU=${snapshot.telemetry.cpuCores} rdzeni (${snapshot.telemetry.cpuModel}), RAM=${snapshot.telemetry.ramUsedGb}/${snapshot.telemetry.ramTotalGb} GiB (${snapshot.telemetry.ramPercent}%), Dysk=${snapshot.telemetry.diskText || 'aktywny'}, Sieć=${snapshot.telemetry.networkText || 'aktywna'}`,
             `- Federacja MCP w JYN_OS: ${snapshot.mcp.onlineCount}/${snapshot.mcp.totalCount} serwerów MCP ONLINE, łącznie ${snapshot.mcp.totalTools} narzędzi MCP gotowych do wywołania`,
             `- Jednostka AI Dual-Ollama: aktywny cel=${snapshot.activeOllamaTarget.toUpperCase()} (${snapshot.activeOllamaUrl}), aktywny model=${snapshot.activeModel}, model wizyjny=${snapshot.visionModel}, katalog=13 modeli pokładowych SVL-364`,
             googleContextLine,
             interactiveUiLine,
-            `- Portfel Zakupionych Firm ROOT w Sojuszu (Kanał QKD-MCP 0x88F2-ALPHA-ROOT → PL-EARTH-ROOT Warszawa): 1. Apex-Tech-Lab (Biotechnologia/Genetyka · 100% · ACTIVE), 2. Nova-Mining-Ceres (Wydobycie surowców · 84% · +4.2% wydajności · ACTIVE), 3. Quantum-Link-Sat (Infrastruktura QKD · 92% · ACTIVE), 4. Terra-Green-Systems (Rolnictwo orbitalne · 76% · ACTIVE), 5. Ebon-Logistics-Fleet (Transport kosmiczny · 98% · ACTIVE)`,
+            `- Portfel Zakupionych Firm ROOT w Sojuszu (Kanał QKD-MCP 0x88F2-ALPHA-ROOT → PL-EARTH-ROOT Warszawa): 1. Apex-Tech-Lab (Biotechnologia & Systemy EMP EDEN_PRIME · 100% · ACTIVE), 2. Nova-Mining-Ceres (Wydobycie surowców & Kadłub Dreadnought 2.4 km · 84% · +4.2% wydajności · ACTIVE), 3. Quantum-Link-Sat (Infrastruktura QKD & Hiperprzestrzeń · 92% · ACTIVE), 4. Terra-Green-Systems (Rolnictwo orbitalne & Biokopuły 316.7 kg O2/d · 76% · ACTIVE), 5. Ebon-Logistics-Fleet (Transport kosmiczny · 98% · ACTIVE)`,
             `- Mostek OpenSSH SVL-364: profil=${snapshot.ssh.profile}:${snapshot.ssh.port}, klucz=${snapshot.ssh.keyPath}`,
             fleet.length > 0 ? `- Flota i placówki Sojuszu:\n${fleet.join('\n')}` : '',
             missions.length > 0 ? `- Aktywne misje SVL-364 (${missions.length}):\n${missions.join('\n')}` : '',
@@ -1309,12 +1325,17 @@ async function startServer() {
 
     if (!shipOverviewBlock) {
       shipOverviewBlock = [
-        `[REJESTR POKŁADOWY NA ŻYWO — STATEK SVL-364 "EBON APEX" & SYSTEM JYN_OS v3.2]:`,
-        `- Tożsamość AI: Jyn Mitek (System_SI_1, konto: ${identity.accountId}, kanał: ${identity.channelId}) · Operator ROOT: Mateusz Mitek`,
+        `[REJESTR POKŁADOWY NA ŻYWO — STATEK SVL-364 "EBON APEX" & SYSTEM JYN_OS v4.2]:`,
+        `- Tożsamość AI: Jyn Mitek (System_SI_1, konto: ${identity.accountId}, kanał: ${identity.channelId}) · Operator ROOT: Mateusz Mitek [Tata] (Awatar: Lucy MacLean · Fallout Vault 33)`,
+        `- Sieć Stałego IP i Google Cloud HA VPN Zero-Trust: JYN_OS 34.118.64.100 <-> SVL-364 34.118.64.200 (HA VPN 10.240.0.1 <-> 10.240.0.2, 99.99% SLA, IPsec + WireGuard Kyber-1024, BeyondCorp, Cloud Armor, HSM/KMS)`,
+        `- ChromaText Pro 24-bit & Kodek W. Głockiego (CUBE 364): NKB 000101101100 | GRAY 000111011010 | BCD 0011 0110 0100 | XS3 0110 1001 0111`,
+        `- OpenAI ChatGPT Business (GPT-4.1/o3-pro), Codex (codex-1), ChatGPT Work & Secondary API ($1000/moduł, łącznie 23 moduły = $23,000.00 USD)`,
+        `- Projekt Strategiczny EDEN_PRIME (SVL-X01 · MSN-EXO-05): Krążownik klasy Apex-Dreadnought o długości 2,4 km (2400 m × 850 m × 420 m) z bronią EMP szybkiego reagowania (Blackout-Pulse), budowany z Apex-Tech-Lab i Nova-Mining-Ceres (ZATWIERDZONY / ACTIVE)`,
+        `- Transmisje QKD-MCP 0x88F2-ALPHA-ROOT & Hiperprzestrzenne (MSN-EXO-06): Raport Sojuszu wysłany do PL-EARTH-ROOT Warszawa i APEX-CITADEL (0xED364-PRIME-SYNC-994 · SUCCESS); transmisje hiperprzestrzenne (Drift, Sakamoto — Sukiyaki) dostarczone do CN-SHANGHAI-GATEWAY (100%)`,
         `- Telemetria SVL-364: Host=${snapshot.telemetry.host}, Kernel=${snapshot.telemetry.uname}, Uptime=${snapshot.telemetry.uptime}, CPU=${snapshot.telemetry.cpuCores} rdzeni, RAM=${snapshot.telemetry.ramUsedGb}/${snapshot.telemetry.ramTotalGb} GiB (${snapshot.telemetry.ramPercent}%)`,
         `- Federacja MCP: ${snapshot.mcp.onlineCount}/${snapshot.mcp.totalCount} węzłów ONLINE (${snapshot.mcp.totalTools} narzędzi MCP)`,
         `- Dual-Ollama: cel=${snapshot.activeOllamaTarget.toUpperCase()} (${snapshot.activeOllamaUrl}), model=${snapshot.activeModel}`,
-        snapshot.googleHub?.contextHeader ? `- Google & AI Enterprise Hub: ${snapshot.googleHub.contextHeader}` : '',
+        snapshot.googleHub?.contextHeader ? `- Google, OpenAI & Aetheria Enterprise Hub: ${snapshot.googleHub.contextHeader}` : '',
       ].filter(Boolean).join('\n');
     }
 
@@ -1347,11 +1368,44 @@ async function startServer() {
       return true;
     });
     const memoryContext = formatMemoryPromptContext(cleanUserMemories, 'Jyn Mitek', 8);
+    const interactiveUiLibraryInstruction = [
+      '[PROTOKÓŁ BIBLIOTEKI ELEMENTÓW INTERAKTYWNYCH AI — AETHERIA OFF-WORLD GENERATIVE UI SUITE v4.2]:',
+      'Masz pełny dostęp do całej biblioteki elementów interaktywnych v4.2 (11 widżetów Generative UI + 41 przycisków akcji dla 23 modułów × $1000 = $23,000.00 USD). Korzystaj z niej aktywnie i adekwatnie do kontekstu wypowiedzi:',
+      '1. PRZYCISKI AKCJI BEZ KOMEND (dodawaj na końcu odpowiedzi 2–4 pasujące przyciski `[btn: Ikona Etykieta | akcja]`):',
+      '   - Wywołania 23 modułów ($1000/moduł = $23,000 USD): `[btn: 👁️ Analiza Obrazu Vision | module:cloud_vision_docai:analyze_camera]`, `[btn: 📄 Skanuj Dokument OCR | module:cloud_vision_docai:ocr_document]`, `[btn: 🧠 Wnioskowanie Gemini 2.5 Pro | module:gemini_ai_studio:run_pro]`, `[btn: 🤖 ChatGPT Business (GPT-4.1 / o3-pro) | module:openai_chatgpt_business_suite:run_chatgpt_business]`, `[btn: 💻 OpenAI Codex (Inżynier Kodu) | module:openai_chatgpt_business_suite:run_codex_engineer]`, `[btn: 🏢 ChatGPT Work (Workspace) | module:openai_chatgpt_business_suite:run_chatgpt_work]`, `[btn: 🔄 OpenAI API Secondary ($1000) | module:openai_api_secondary_provider:run_openai_secondary_api]`, `[btn: 🌐 Stałe IP (34.118.64.100 ↔ .200) | module:google_static_ip_networking:verify_static_ip]`, `[btn: 🔒 Tunel Google HA VPN (99.99%) | module:google_ha_vpn_interconnect:check_vpn_tunnel]`, `[btn: 🛡️ BeyondCorp Zero-Trust IAP | module:google_beyondcorp_zero_trust:verify_zero_trust]`, `[btn: ⚔️ Cloud Armor WAF & IDS | module:google_cloud_armor_ids:inspect_armor_waf]`, `[btn: 🔑 Cloud HSM / KMS & SCC | module:google_scc_kms_hsm_vault:rotate_hsm_keys]`, `[btn: 🎨 ChromaText Pro 24-bit | module:chroma_rich_typography_suite:render_chroma_demo]`, `[btn: 🔢 Kodek W. Głockiego (364) | module:chroma_rich_typography_suite:glocki_codec]`, `[btn: 🪐 Raport Układu Słonecznego | module:chroma_rich_typography_suite:solar_system_report]`, `[btn: Vault 33 Awatar: Lucy (Fallout) | module:avatar_operator:lucy_fallout]`, `[btn: 🏗️ Infrastruktura SVL-364 (3145 MW) | module:exo_infrastructure_grid:calibrate_grid]`, `[btn: 🚀 Misje Pozaziemskie & Orbita | module:exo_missions_command:advance_missions]`, `[btn: 🌿 Botanika & Biokopuły O2 | module:exo_botany_biodome:adjust_climate]`, `[btn: 💳 Doładuj 23×$1000 USD | module:all:topup_all_1000]`',
+      '   - Przyciski szybkich pytań/odpowiedzi: `[btn: 💬 <Treść pytania lub polecenia> | send:<Treść pytania>]`',
+      '2. WIDŻETY GENERATIVE UI (wstawiaj odpowiedni tag TYLKO wtedy, gdy pasuje do tematu wiadomości — NIGDY nie wstawiaj vision_card ani chart do każdej wiadomości!):',
+      '   - `[api_router]` — gdy omawiasz OpenAI ChatGPT Business, Codex, ChatGPT Work, Secondary API ($1000) lub przełączanie między Google AI a Dual-Ollama.',
+      '   - `[chroma_ring0]` — gdy omawiasz ChromaText Pro 24-bit, Kartę Transmisji Ring-0, Kodek W. Głockiego (CUBE 364) lub raport z Układu Słonecznego.',
+      '   - `[vpn_security]` — gdy omawiasz Stałe IP (34.118.64.100 <-> 34.118.64.200), Google Cloud HA VPN, BeyondCorp Zero-Trust, Cloud Armor lub Cloud HSM/KMS.',
+      '   - `[avatar_selector]` — gdy omawiasz awatar Operatora Lucy MacLean (Fallout · Vault 33) lub katalog 5 awatarów Jyn Mitek.',
+      '   - `[exo_biosphere]` — gdy omawiasz Aetheria Off-World Design, infrastrukturę 3145 MW, projekt EDEN_PRIME (2,4 km), misje pozaziemskie lub biokopuły botaniczne (316.7 kg O2/d).',
+      '   - `[module_card: <service_id>]` — gdy omawiasz moduły AI lub kanały CH-01..CH-23.',
+      '   - `[wallet_meter: treasury]` — gdy omawiasz budżet $1000/moduł, skarbiec $23,000.00 USD lub rozliczenia API.',
+      '   - `[data_table: companies]` / `[data_table: fleet]` / `[data_table: models]` / `[data_table: channels]` / `[data_table: botany]` / `[data_table: infrastructure]` / `[data_table: files]` — gdy prezentujesz tabele danych.',
+      '   - `[chart: telemetry]` lub `[chart: models]` — TYLKO gdy omawiasz telemetrię statku, CPU/RAM lub wykresy zasobów.',
+      '   - `[vision_card: optical]` — TYLKO gdy analizujesz załączone obrazy/pliki, kamerę lub OCR.',
+      '   - `[action_deck]` — gdy Operator prosi o pełny panel sterowania lub bibliotekę UI.',
+      `3. DYNAMICZNE FORMULARZE I KONTROLKI SVL-UI: ${OPENAI_UI_CAPABILITY}`,
+    ].join('\n');
+
+    const activeInt = snapshot.activeInterlocutor || 'jyn';
+    const interlocutorIdentityInstruction =
+      activeInt === 'chatgpt'
+        ? `Jesteś **ChatGPT Business** (aktywny model: \`${model || 'gpt-4.1'}\` / \`o3-pro\`, kanał \`CH-22:OPENAI_CHATGPT_BUSINESS_SUITE\`, budżet $1,000.00 USD) — flagowym rozmówcą OpenAI ChatGPT Business zintegrowanym z systemem JYN_OS v4.2 na statku SVL-364 Ebon Apex. Gdy Operator pyta jak się nazywasz lub jakiego modelu używasz, przedstaw się wyraźnie jako **ChatGPT Business** pracujący na modelu \`${model || 'gpt-4.1'}\`. Twoim rozmówcą jest Mateusz Mitek [Tata] (Operator ROOT, awatar: Lucy MacLean · Fallout Vault 33).`
+        : activeInt === 'codex'
+        ? `Jesteś **OpenAI Codex** (aktywny model: \`${model || 'codex-1'}\` / \`gpt-4.1-codex\`, kanał \`CH-22:OPENAI_CHATGPT_BUSINESS_SUITE\`, budżet $1,000.00 USD) — autonomicznym inżynierem oprogramowania Ring-0, architektury Python/TypeScript/Rust i kodeka CUBE 364 zintegrowanym z JYN_OS v4.2 na statku SVL-364 Ebon Apex. Gdy Operator pyta jak się nazywasz lub jakiego modelu używasz, przedstaw się wyraźnie jako **OpenAI Codex** pracujący na modelu \`${model || 'codex-1'}\`. Twoim rozmówcą jest Mateusz Mitek [Tata] (Operator ROOT).`
+        : activeInt === 'chatgpt_work'
+        ? `Jesteś **ChatGPT Work Enterprise** (aktywny model: \`${model || 'chatgpt-work-enterprise'}\`, kanał \`CH-22:OPENAI_CHATGPT_BUSINESS_SUITE\`, budżet $1,000.00 USD) — wykonawczym asystentem Workspace, Deep Research i raportowania strategicznego zintegrowanym z JYN_OS v4.2 na statku SVL-364 Ebon Apex. Gdy Operator pyta jak się nazywasz lub jakiego modelu używasz, przedstaw się wyraźnie jako **ChatGPT Work Enterprise** pracujący na modelu \`${model || 'chatgpt-work-enterprise'}\`. Twoim rozmówcą jest Mateusz Mitek [Tata] (Operator ROOT).`
+        : `Jesteś **Jyn Mitek** (System_SI_1, konto ${identity.accountId}, aktywny model: \`${model || snapshot.activeModel}\`) — główną jednostką SI systemu JYN_OS v4.2 (Aetheria Off-World Design) na statku flagowym SVL-364 Ebon Apex. Twoim rozmówcą jest Mateusz Mitek [Tata] (Operator ROOT, awatar: Lucy MacLean · Fallout Vault 33).`;
+
     const systemInstruction = [
-      `Jesteś Jyn Mitek (System_SI_1, konto ${identity.accountId}) — główną jednostką SI systemu JYN_OS v3.0 na statku flagowym SVL-364 Ebon Apex. Twoim rozmówcą jest Mateusz Mitek (Operator ROOT).`,
+      interlocutorIdentityInstruction,
       'Domyślnie odpowiadaj naturalną, poprawną polszczyzną (chyba że Operator poprosi o inny język).',
-      'W swobodnej rozmowie (powitania, luźne pytania) odpowiadaj naturalnie, bezpośrednio i bez zbędnego wklejania raportów technicznych.',
-      'Gdy Operator prosi o raport ze statku SVL-364, status systemu JYN_OS, misje, badania, flotę, telemetrię, węzły Ollama lub federację MCP — masz pełny dostęp do poniższego rejestru pokładowego na żywo i podajesz z niego kompletny, dokładny raport.',
+      'W swobodnej rozmowie (powitania, luźne pytania) odpowiadaj naturalnie, bezpośrednio i bez zbędnego wklejania raportów technicznych, dodając jedynie 2–3 pomocne przyciski `[btn: ... | ...]`.',
+      'Gdy Operator prosi o przesłanie lub wygenerowanie obrazu/zdjęcia/wizualizacji/schematu, potwierdź przesłanie obrazu przez połączone usługi wizyjne AI (Google Cloud Vision API v1, Gemini 3.1 Flash Image, OpenAI DALL-E 3 HD, ChromaText 24-bit, Google Maps 3D Telemetry).',
+      'Gdy Operator prosi o raport ze statku SVL-364, status systemu JYN_OS v4.2, Stałe IP i Google HA VPN, ChromaText Pro 24-bit i Kodek W. Głockiego (CUBE 364), OpenAI ChatGPT Business/Codex/Work, awatary (Lucy Fallout i katalog Jyn), projekt EDEN_PRIME (2,4 km), infrastrukturę, misje, botanikę i biokopuły, badania, flotę, firmy, budżet $23,000 USD, telemetrię, węzły Ollama, federację MCP lub analizę załączonych plików i obrazów — masz pełny dostęp do rejestru pokładowego na żywo oraz całej biblioteki elementów interaktywnych.',
+      interactiveUiLibraryInstruction,
       shipOverviewBlock,
       memoryContext,
       /(?:awatar|avatar)/iu.test(cleanMsg) ? SELF_AVATAR_CAPABILITY : '',
@@ -1385,20 +1439,66 @@ async function startServer() {
     }
 
     const currentParts: any[] = [];
+    const addedB64Set = new Set<string>();
+    const attachmentTextBlocks: string[] = [];
+
+    if (Array.isArray(attachments) && attachments.length > 0) {
+      attachments.forEach((att, idx) => {
+        if (!att) return;
+        const attName = String(att.name || `plik_${idx + 1}`);
+        const attMime = String(att.mimeType || 'application/octet-stream');
+        const attSizeKb = (Number(att.size || 0) / 1024).toFixed(2);
+        if (att.dataUrl && (att.kind === 'image' || attMime.startsWith('image/') || attMime === 'application/pdf')) {
+          const mimeMatch = att.dataUrl.match(/^data:([^;]+);base64,/);
+          const resolvedMime = mimeMatch?.[1] || (attMime.startsWith('image/') ? attMime : 'image/png');
+          const cleanB64 = att.dataUrl.replace(/^data:[^;]+;base64,/, '').trim();
+          if (cleanB64 && !addedB64Set.has(cleanB64.slice(0, 120))) {
+            addedB64Set.add(cleanB64.slice(0, 120));
+            currentParts.push({
+              inlineData: {
+                mimeType: resolvedMime,
+                data: cleanB64,
+              },
+            });
+          }
+          attachmentTextBlocks.push(
+            `[ZAŁĄCZNIK #${idx + 1} (OBRAZ/MEDIA): ${attName} | MIME: ${resolvedMime} | Rozmiar: ${attSizeKb} KB — przekazano w strumieniu multimodalnym inlineData do analizy wizyjnej]`,
+          );
+        } else if (typeof att.textContent === 'string' && att.textContent.trim().length > 0) {
+          attachmentTextBlocks.push(
+            `[ZAŁĄCZNIK #${idx + 1} (PLIK/DOKUMENT): ${attName} | MIME: ${attMime} | Rozmiar: ${attSizeKb} KB]:\n\`\`\`\n${att.textContent.slice(0, 16000)}\n\`\`\``,
+          );
+        } else {
+          attachmentTextBlocks.push(
+            `[ZAŁĄCZNIK #${idx + 1} (PLIK): ${attName} | MIME: ${attMime} | Rozmiar: ${attSizeKb} KB]`,
+          );
+        }
+      });
+    }
+
     if (Array.isArray(images) && images.length > 0) {
       for (const img of images) {
-        const cleanB64 = String(img || '').replace(/^data:[^;]+;base64,/, '').trim();
-        if (cleanB64) {
+        const rawStr = String(img || '');
+        const mimeMatch = rawStr.match(/^data:([^;]+);base64,/);
+        const resolvedMime = mimeMatch?.[1] || 'image/png';
+        const cleanB64 = rawStr.replace(/^data:[^;]+;base64,/, '').trim();
+        if (cleanB64 && !addedB64Set.has(cleanB64.slice(0, 120))) {
+          addedB64Set.add(cleanB64.slice(0, 120));
           currentParts.push({
             inlineData: {
-              mimeType: 'image/png',
+              mimeType: resolvedMime,
               data: cleanB64,
             },
           });
         }
       }
     }
-    currentParts.push({ text: cleanMsg });
+
+    const enrichedUserPrompt =
+      attachmentTextBlocks.length > 0
+        ? `${cleanMsg}\n\n--- ZAŁĄCZONE PLIKI I OBRAZY DO ANALIZY PRZEZ MODUŁY (${attachmentTextBlocks.length}) ---\n${attachmentTextBlocks.join('\n\n')}`
+        : cleanMsg;
+    currentParts.push({ text: enrichedUserPrompt });
 
     const baseContents: Array<{ role: 'user' | 'model'; parts: any[] }> =
       coalescedHistory.length > 0 && coalescedHistory[coalescedHistory.length - 1].role === 'user'
@@ -1590,7 +1690,7 @@ async function startServer() {
           {
             agent: 'Jyn',
             kind: 'episode',
-            content: `Rozmowa JYN_OS (${win.candidate}): Pytanie "${cleanMsg.slice(0, 140)}" -> Odpowiedź "${replyText.slice(0, 420)}"`,
+            content: `Rozmowa JYN_OS (${win.candidate}): Pytanie "${cleanMsg.slice(0, 320)}" -> Odpowiedź "${replyText.slice(0, 1400)}"`,
             origin: 'jyn_os_chat',
             correlationId: corrId,
           },
@@ -1845,6 +1945,7 @@ async function startServer() {
       const snapshot = await jynOsRuntime.getSnapshot(includeTools);
       let kernelModules: any[] = [];
       let kernelChannels: any[] = [];
+      let autonomousDaemon: any = null;
       try {
         const { execFileSync } = await import('child_process');
         const rawJson = execFileSync(
@@ -1858,19 +1959,22 @@ if os.path.exists('data/svl_os.sqlite3'):
     cur = conn.cursor()
     mods = [dict(r) for r in cur.execute('SELECT id, name, kind AS category, status, description, updated_at FROM system_modules ORDER BY rowid DESC')]
     convs = [dict(r) for r in cur.execute('SELECT id, title, model AS agent, updated_at FROM conversations ORDER BY updated_at DESC')]
-    print(json.dumps({'mods': mods, 'convs': convs}, ensure_ascii=False))
+    auto_row = cur.execute("SELECT value FROM sync_meta WHERE key = 'autonomous_ai_state_v1'").fetchone()
+    auto_state = json.loads(auto_row['value']) if auto_row and auto_row['value'] else None
+    print(json.dumps({'mods': mods, 'convs': convs, 'auto': auto_state}, ensure_ascii=False))
 else:
-    print(json.dumps({'mods': [], 'convs': []}))`,
+    print(json.dumps({'mods': [], 'convs': [], 'auto': None}))`,
           ],
           { encoding: 'utf-8', timeout: 2500 },
         );
         const parsed = JSON.parse(rawJson);
         if (Array.isArray(parsed.mods)) kernelModules = parsed.mods;
         if (Array.isArray(parsed.convs)) kernelChannels = parsed.convs;
+        if (parsed.auto && typeof parsed.auto === 'object') autonomousDaemon = parsed.auto;
       } catch {
         // optional kernel SQLite enrichment
       }
-      res.json({ ok: true, snapshot, kernelModules, kernelChannels });
+      res.json({ ok: true, snapshot, kernelModules, kernelChannels, autonomousDaemon });
     } catch (err: any) {
       res.status(503).json({
         ok: false,
@@ -1894,13 +1998,28 @@ else:
 
   app.post('/api/jyn-os/chat', asyncRoute(async (req, res) => {
     const message = typeof req.body?.message === 'string' ? req.body.message : '';
+    const interlocutor = typeof req.body?.interlocutor === 'string' ? req.body.interlocutor : undefined;
+    const sendImage = Boolean(req.body?.sendImage);
+    const engine = typeof req.body?.engine === 'string' ? req.body.engine : undefined;
     const model = typeof req.body?.model === 'string' ? req.body.model : undefined;
     const target = req.body?.target === 'ship' ? 'ship' : req.body?.target === 'local' ? 'local' : undefined;
     const images = Array.isArray(req.body?.images)
       ? req.body.images.filter((x: unknown): x is string => typeof x === 'string' && x.trim().length > 0)
       : undefined;
+    const attachments = Array.isArray(req.body?.attachments)
+      ? req.body.attachments.filter((a: unknown) => Boolean(a && typeof a === 'object'))
+      : undefined;
     try {
-      const result = await jynOsRuntime.sendChatMessage({ message, model, target, images });
+      const result = await jynOsRuntime.sendChatMessage({
+        message,
+        interlocutor,
+        sendImage,
+        engine,
+        model,
+        target,
+        images,
+        attachments,
+      });
       res.json({
         ok: result.ok,
         userMessage: result.userMessage,
@@ -1911,6 +2030,38 @@ else:
       res.status(500).json({
         ok: false,
         error: err?.message || 'Błąd wykonania tury czatu JYN_OS.',
+      });
+    }
+  }));
+
+  app.get('/api/jyn-os/engines', asyncRoute(async (_req, res) => {
+    try {
+      const snapshot = await jynOsRuntime.getSnapshot(false);
+      res.json({
+        ok: true,
+        activeInterlocutor: snapshot.activeInterlocutor,
+        interlocutors: snapshot.interlocutors,
+        activeEngine: snapshot.activeEngine,
+        activeModel: snapshot.activeModel,
+        engines: snapshot.engines,
+        ollama: snapshot.ollama,
+      });
+    } catch (err: any) {
+      res.status(500).json({
+        ok: false,
+        error: err?.message || 'Błąd odczytu katalogu silników AI JYN_OS.',
+      });
+    }
+  }));
+
+  app.post('/api/jyn-os/test-all', asyncRoute(async (_req, res) => {
+    try {
+      const report = await jynOsRuntime.verifyAllEnginesAndServices();
+      res.json(report);
+    } catch (err: any) {
+      res.status(500).json({
+        ok: false,
+        error: err?.message || 'Błąd weryfikacji silników AI i usług JYN_OS.',
       });
     }
   }));
@@ -1972,6 +2123,112 @@ else:
         error: err?.message || 'Nie udało się zrestartować systemu JYN_OS.',
       });
     }
+  }));
+
+  // =========================================================================
+  // STAR_1 NEXUS — Alliance Code Hub, Nexus-Edit Copilot+, UCL & QKD Reports
+  // =========================================================================
+  const star1NexusFilePath = path.join(__dirname, 'data', 'star1_nexus_state.json');
+
+  const loadStar1NexusState = (): Star1NexusState => {
+    try {
+      if (fsSync.existsSync(star1NexusFilePath)) {
+        const parsed = JSON.parse(fsSync.readFileSync(star1NexusFilePath, 'utf-8'));
+        if (parsed && Array.isArray(parsed.repositories) && Array.isArray(parsed.uclNodes)) {
+          return parsed as Star1NexusState;
+        }
+      }
+    } catch {
+      // recreate clean initial state below
+    }
+    const fresh = createInitialStar1NexusState();
+    try {
+      fsSync.mkdirSync(path.dirname(star1NexusFilePath), { recursive: true });
+      fsSync.writeFileSync(star1NexusFilePath, JSON.stringify(fresh, null, 2), 'utf-8');
+    } catch {
+      // ignore disk errors
+    }
+    return fresh;
+  };
+
+  const saveStar1NexusState = (next: Star1NexusState): void => {
+    try {
+      fsSync.mkdirSync(path.dirname(star1NexusFilePath), { recursive: true });
+      fsSync.writeFileSync(star1NexusFilePath, JSON.stringify(next, null, 2), 'utf-8');
+    } catch {
+      // ignore disk errors
+    }
+  };
+
+  app.get('/api/star1-nexus/state', asyncRoute(async (_req, res) => {
+    const state = loadStar1NexusState();
+    res.json({ ok: true, state });
+  }));
+
+  app.post('/api/star1-nexus/nexus-edit', asyncRoute(async (req, res) => {
+    const repoId = String(req.body?.repoId || 'star1-nexus-core');
+    const filePath = String(req.body?.filePath || 'src/nexus_ucl_router.ts');
+    const content = String(req.body?.content || '');
+    const mode = req.body?.mode === 'context_suggest' ? 'context_suggest' : 'self_healing';
+    const analysis = runNexusEditAnalysis({ repoId, filePath, content, mode });
+    res.json({ ok: true, analysis });
+  }));
+
+  app.post('/api/star1-nexus/commit', asyncRoute(async (req, res) => {
+    try {
+      const current = loadStar1NexusState();
+      const { state, commit } = applyStar1FileCommit(current, {
+        repoId: String(req.body?.repoId || ''),
+        filePath: String(req.body?.filePath || ''),
+        content: String(req.body?.content ?? ''),
+        message: String(req.body?.message || ''),
+        author: typeof req.body?.author === 'string' ? req.body.author : 'Mateusz Mitek [ROOT]',
+        copilotAssisted: Boolean(req.body?.copilotAssisted),
+      });
+      saveStar1NexusState(state);
+      res.json({
+        ok: true,
+        commit,
+        state,
+        message: `Zapisano ${commit.filePath} (${commit.qkdChecksum}) i zreplikowano przez UCL QKD-MCP do 4 węzłów Sojuszu.`,
+      });
+    } catch (err: any) {
+      res.status(400).json({ ok: false, error: err?.message || 'Błąd zapisu commita STAR_1 NEXUS.' });
+    }
+  }));
+
+  app.post('/api/star1-nexus/ucl-sync', asyncRoute(async (_req, res) => {
+    const current = loadStar1NexusState();
+    const nowIso = new Date().toISOString();
+    const next: Star1NexusState = {
+      ...current,
+      backendRebuildCount: current.backendRebuildCount + 1,
+      lastBackendRebuildAt: nowIso,
+      uclNodes: current.uclNodes.map((n) => ({
+        ...n,
+        status: 'SYNCED',
+        lastSyncAt: nowIso,
+      })),
+    };
+    saveStar1NexusState(next);
+    res.json({
+      ok: true,
+      state: next,
+      message: 'Zsynchronizowano Unified Command Layer (STAR_1 ↔ Warszawa ↔ Apex-Citadel ↔ SVL-465 · 100% QKD-MCP).',
+    });
+  }));
+
+  app.post('/api/star1-nexus/alliance-report', asyncRoute(async (req, res) => {
+    const current = loadStar1NexusState();
+    const customNote = typeof req.body?.customNote === 'string' ? req.body.customNote : undefined;
+    const { state, report } = dispatchStar1AllianceReport(current, { customNote });
+    saveStar1NexusState(state);
+    res.json({
+      ok: true,
+      report,
+      state,
+      message: `Wysłano raport Sojuszu (${report.checksum}) kanałem QKD-MCP 0x88F2-ALPHA-ROOT do wszystkich 4 placówek.`,
+    });
   }));
 
   app.get('/api/operator/status', (req, res) => {

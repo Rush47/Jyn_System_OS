@@ -6,13 +6,16 @@ import {
   Cpu,
   CreditCard,
   Eye,
+  FileText,
   HardDrive,
+  Image as ImageIcon,
   KeyRound,
   Layers,
   LayoutGrid,
   Loader2,
   MessageSquare,
   Network,
+  Paperclip,
   Play,
   Radio,
   RefreshCw,
@@ -25,12 +28,29 @@ import {
   Trash2,
   Wallet,
   Wrench,
+  X,
   Zap,
 } from 'lucide-react';
 import { safeFetchJson } from '../utils/svlLogic';
 import { parseAnsiSegments, type AnsiColor } from '../utils/jynOsAnsi';
+import { splitUiContent, type UiSpec } from '../utils/openaiUi';
+import {
+  type JynOsEngineId,
+  type JynOsInterlocutorId,
+  type JynOsInterlocutorSpec,
+  type JynOsGeneratedMediaItem,
+  getAllEngineProviders,
+  getAllInterlocutors,
+  JYN_OS_INTERLOCUTORS,
+  JYN_OS_AI_IMAGE_GALLERY,
+  OLLAMA_LOCAL_MODELS,
+  OLLAMA_BACKUP_MODELS,
+  GEMINI_API_MODELS,
+  OPENAI_API_MODELS,
+} from '../utils/jynOsEngineCatalog';
 import type {
   JynOsAiChannel,
+  JynOsAttachment,
   JynOsChatMessage,
   JynOsGoogleModuleService,
   JynOsInteractiveButton,
@@ -39,8 +59,9 @@ import type {
   JynOsSnapshot,
   JynOsTelemetrySnapshot,
 } from '../server/jynOsRuntime';
+import { Star1NexusPanel } from './Star1NexusPanel';
 
-export type JynOsSection = 'chat' | 'modules' | 'ui_kit' | 'services' | 'telemetry' | 'shell';
+export type JynOsSection = 'chat' | 'star1_nexus' | 'modules' | 'ui_kit' | 'services' | 'telemetry' | 'shell';
 
 interface KernelSystemModule {
   id: string;
@@ -75,29 +96,40 @@ const ANSI_COLOR_CLASS: Record<AnsiColor, string> = {
 };
 
 const QUICK_SHELL_COMMANDS: Array<{ label: string; cmd: string; description: string }> = [
-  { label: 'status', cmd: 'status', description: 'Pełny audyt SSH, MCP, Ollama i Google Hub ($12,000)' },
-  { label: 'google status', cmd: 'google status', description: 'Portfel $12,000 USD i 12 modułów Google & AI Enterprise' },
-  { label: 'google channels', cmd: 'google channels', description: 'Lista 12 aktywnych kanałów AI (CH-01..CH-12)' },
-  { label: 'ui list', cmd: 'ui list', description: 'Biblioteka elementów interaktywnych AI (A2UI / CopilotKit)' },
+  { label: 'status', cmd: 'status', description: 'Pełny audyt SSH, MCP, Ollama i Google/OpenAI Hub ($23,000)' },
+  { label: 'google status', cmd: 'google status', description: 'Portfel $23,000 USD i 23 moduły Google, OpenAI & Aetheria Enterprise' },
+  { label: 'google channels', cmd: 'google channels', description: 'Lista 23 aktywnych kanałów AI (CH-01..CH-23)' },
+  { label: 'ui list', cmd: 'ui list', description: 'Biblioteka elementów interaktywnych AI (41 przycisków + 11 widżetów A2UI)' },
   { label: 'vision scan', cmd: 'vision scan', description: 'Skan optyczny Google Cloud Vision & SVL-364' },
   { label: 'mcp ping', cmd: 'mcp ping', description: 'Ping 4 węzłów federacji MCP' },
   { label: 'mcp list', cmd: 'mcp list', description: 'Lista 65 narzędzi MCP w federacji' },
   { label: 'telemetry', cmd: 'telemetry', description: 'Telemetria pokładowa SVL-364' },
   { label: 'ollama models', cmd: 'ollama models', description: 'Katalog 13 modeli pokładowych' },
   { label: 'clean', cmd: 'clean', description: 'Oczyszczenie buforów systemowych (purge_buffer)' },
-  { label: 'help', cmd: 'help', description: 'Lista komend powłoki JYN_OS' },
+  { label: 'help', cmd: 'help', description: 'Lista komend powłoki JYN_OS v4.2' },
 ];
 
 const QUICK_CHAT_COMMANDS: Array<{ label: string; cmd: string; description: string }> = [
-  { label: '/google', cmd: '/google status', description: 'Status 12 modułów Google & AI Enterprise ($12,000 USD)' },
-  { label: '/kanaly', cmd: '/kanaly', description: '12 aktywnych kanałów komunikacji AI (CH-01..CH-12)' },
-  { label: '/ui', cmd: '/ui', description: 'Biblioteka elementów interaktywnych dla AI (14 przycisków + widżety)' },
+  { label: '💠 /jyn', cmd: '/jyn', description: 'Wywołaj Jyn Mitek (Główny Rozmówca SI SVL-364 Ebon Apex)' },
+  { label: '🟢 /chatgpt', cmd: '/chatgpt Przeprowadź analizę operacyjną i przywitaj się jako ChatGPT Business', description: 'Wywołaj bezpośrednio ChatGPT Business (GPT-4.1 / o3-pro)' },
+  { label: '⚡ /codex', cmd: '/codex Przeprowadź audyt architektury kodu JYN_OS v4.2 jako OpenAI Codex', description: 'Wywołaj bezpośrednio OpenAI Codex (codex-1 / gpt-4.1-codex)' },
+  { label: '🟣 /work', cmd: '/work Przygotuj raport automatyzacji Workspace jako ChatGPT Work Enterprise', description: 'Wywołaj bezpośrednio ChatGPT Work Enterprise' },
+  { label: '🌐 STAR_1 NEXUS', cmd: 'Przedstaw pełny status platformy sojuszniczej STAR_1 NEXUS, Nexus-Edit Copilot+ i węzłów UCL', description: 'Status platformy sojuszniczej STAR_1 NEXUS i replikacji QKD-MCP' },
+  { label: '🎨 Renderuj DALL-E 3', cmd: 'Wyrenderuj wizualizację STAR_1 NEXUS i mostka SVL-364 przez DALL-E 3 HD', description: 'Wygeneruj i prześlij obraz HD przez OpenAI DALL-E 3 / Cloud Vision' },
+  { label: '🖼️ Wyślij Obraz AI', cmd: 'Wygeneruj i prześlij obraz AI z kamery mostka SVL-364 oraz wizualizację HUD', description: 'Poproś AI o przesłanie obrazów przez usługi Vision / DALL-E 3 / Gemini Image' },
+  { label: '/google', cmd: '/google status', description: 'Status 23 modułów Enterprise ($23,000 USD)' },
+  { label: '/ip', cmd: '/ip', description: 'Stałe IP (34.118.64.100 <-> 34.118.64.200) i adresacja IPv6' },
+  { label: '/vpn', cmd: '/vpn', description: 'Google Cloud HA VPN (10.240.0.1 <-> 10.240.0.2 · 99.99% SLA)' },
+  { label: '/chroma', cmd: '/chroma', description: 'ChromaText Pro 24-bit, Karta Ring-0 i Kodek W. Głockiego (CUBE 364)' },
+  { label: '/avatar', cmd: '/avatar', description: 'Awatar Lucy MacLean (Fallout · Vault 33) i Katalog 5 Awatarów Jyn' },
+  { label: '/kanaly', cmd: '/kanaly', description: '23 aktywne kanały komunikacji AI (CH-01..CH-23)' },
+  { label: '/ui', cmd: '/ui', description: 'Biblioteka elementów interaktywnych dla AI (41 przycisków + 11 widżetów)' },
   { label: '/vision', cmd: '/vision scan', description: 'Analiza obrazu Google Cloud Vision & OCR' },
   { label: '/status', cmd: '/status', description: 'Status silnika czatu, konta i węzłów Ollama' },
-  { label: '/modele', cmd: '/modele', description: 'Katalog 13 modeli pokładowych SVL-364' },
+  { label: '/modele', cmd: '/modele', description: 'Katalog 46 modeli pokładowych i chmurowych SVL-364' },
   { label: '/mcp ping', cmd: '/mcp ping', description: 'Status 4 serwerów federacji MCP' },
   { label: '/telemetria', cmd: '/telemetria', description: 'Odczyt telemetrii statku SVL-364' },
-  { label: '/help', cmd: '/help', description: 'Wszystkie komendy czatu JYN_OS v3.2' },
+  { label: '/help', cmd: '/help', description: 'Wszystkie komendy czatu JYN_OS v4.2' },
   { label: '/wyczysc', cmd: '/wyczysc', description: 'Wyczyść historię rozmowy' },
 ];
 
@@ -114,6 +146,17 @@ const SERVICE_TO_ACTION_MAP: Record<string, string> = {
   agentic_swarm_adk: 'module:agentic_swarm',
   vector_rag_engine: 'module:vector_rag',
   security_chronicle_shield: 'module:sec_shield',
+  exo_infrastructure_grid: 'module:exo_infrastructure_grid:calibrate_grid',
+  exo_missions_command: 'module:exo_missions_command:advance_missions',
+  exo_botany_biodome: 'module:exo_botany_biodome:adjust_climate',
+  google_static_ip_networking: 'module:google_static_ip_networking:verify_static_ip',
+  google_ha_vpn_interconnect: 'module:google_ha_vpn_interconnect:check_vpn_tunnel',
+  google_beyondcorp_zero_trust: 'module:google_beyondcorp_zero_trust:verify_zero_trust',
+  google_cloud_armor_ids: 'module:google_cloud_armor_ids:inspect_armor_waf',
+  google_scc_kms_hsm_vault: 'module:google_scc_kms_hsm_vault:rotate_hsm_keys',
+  chroma_rich_typography_suite: 'module:chroma_rich_typography_suite:render_chroma_demo',
+  openai_chatgpt_business_suite: 'module:openai_chatgpt_business_suite:run_chatgpt_business',
+  openai_api_secondary_provider: 'module:openai_api_secondary_provider:run_openai_secondary_api',
 };
 
 function AnsiText({ text }: { text: string }) {
@@ -137,7 +180,7 @@ function parseInlineButtonTags(content: string): {
   inlineButtons: Array<{ label: string; action: string }>;
 } {
   const inlineButtons: Array<{ label: string; action: string }> = [];
-  const regex = /\[btn:\s*([^|\]]+?)\s*\|\s*([^\]]+?)\s*\]/gi;
+  const regex = /\[(?:btn|button|action|przycisk):\s*([^|\]]+?)\s*\|\s*([^\]]+?)\s*\]/gi;
   let match: RegExpExecArray | null;
   while ((match = regex.exec(content)) !== null) {
     inlineButtons.push({
@@ -145,8 +188,19 @@ function parseInlineButtonTags(content: string): {
       action: match[2].trim(),
     });
   }
-  return { cleanText: content, inlineButtons };
+  const stripped = String(content || '')
+    .replace(/\[(?:btn|button|action|przycisk):\s*[^|\]]+?\s*\|\s*[^\]]+?\s*\]/gi, '')
+    .replace(/\[badge:\s*([^|\]]+?)\s*\|\s*[^\]]+?\s*\]/gi, '[$1]')
+    .replace(/\[(?:module_card|vision_card|wallet_meter|data_table|chart|JYN_MODULE)\s*:\s*[^\]]+?\]/gi, '')
+    .replace(/\[(?:action_deck|exo_biosphere|api_router|chroma_ring0|vpn_security|avatar_selector)\]/gi, '')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+  return { cleanText: stripped || content, inlineButtons };
 }
+
+const SAMPLE_RADAR_PNG_DATA_URL = '/assets/aistudio/Screenshot_20261119_145752_Brave_5bf3be5b.jpg';
+
+const SAMPLE_BRIDGE_PNG_DATA_URL = '/assets/aistudio/Screenshot_20261117_170803_Brave_805ba199.jpg';
 
 interface JynOsWorkspaceProps {
   activeSection?: JynOsSection;
@@ -177,11 +231,14 @@ export function JynOsWorkspace({ activeSection: controlledSection, onSectionChan
 
   // Chat & Channels state
   const [chatInput, setChatInput] = useState('');
+  const [queuedAttachments, setQueuedAttachments] = useState<JynOsAttachment[]>([]);
+  const [svlUiFormValues, setSvlUiFormValues] = useState<Record<string, string | number | boolean>>({});
   const [activeAiChannelId, setActiveAiChannelId] = useState<string>('CH-01:GEMINI_AI_STUDIO');
   const [chatRightTab, setChatRightTab] = useState<'channels' | 'ui_kit' | 'models'>('channels');
   const [showActionDeckInChat, setShowActionDeckInChat] = useState(true);
   const chatEndRef = useRef<HTMLDivElement | null>(null);
   const chatInputRef = useRef<HTMLInputElement | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   // Interactive UI Kit & Modules state
   const [uiKitCategoryFilter, setUiKitCategoryFilter] = useState<string>('ALL');
@@ -284,12 +341,156 @@ export function JynOsWorkspace({ activeSection: controlledSection, onSectionChan
     [executing],
   );
 
+  const processFilesList = useCallback(async (fileList: FileList | File[]) => {
+    const files = Array.from(fileList);
+    if (files.length === 0) return;
+
+    const readAsDataUrl = (file: File): Promise<string> =>
+      new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result || ''));
+        reader.onerror = () => reject(reader.error || new Error('File read error'));
+        reader.readAsDataURL(file);
+      });
+
+    const newAttachments: JynOsAttachment[] = [];
+    for (let i = 0; i < files.length; i++) {
+      const file = files[i];
+      const isImage =
+        file.type.startsWith('image/') ||
+        /\.(?:png|jpe?g|webp|gif|bmp|svg)$/i.test(file.name);
+      const isTextLike =
+        !isImage &&
+        (file.type.startsWith('text/') ||
+          /\.(?:txt|md|json|csv|log|py|ts|tsx|js|jsx|yaml|yml|xml|html|css|sh|sql|ini|conf|toml)$/i.test(file.name));
+
+      try {
+        if (isImage) {
+          const dataUrl = await readAsDataUrl(file);
+          newAttachments.push({
+            id: `att-${Date.now()}-${i}-${Math.random().toString(36).slice(2, 7)}`,
+            name: file.name,
+            mimeType: file.type || 'image/png',
+            size: file.size,
+            kind: 'image',
+            dataUrl,
+          });
+        } else if (isTextLike) {
+          const textContent = (await file.text()).slice(0, 48000);
+          newAttachments.push({
+            id: `att-${Date.now()}-${i}-${Math.random().toString(36).slice(2, 7)}`,
+            name: file.name,
+            mimeType: file.type || 'text/plain',
+            size: file.size,
+            kind: 'file',
+            textContent,
+          });
+        } else {
+          const dataUrl = file.size <= 8 * 1024 * 1024 ? await readAsDataUrl(file) : undefined;
+          newAttachments.push({
+            id: `att-${Date.now()}-${i}-${Math.random().toString(36).slice(2, 7)}`,
+            name: file.name,
+            mimeType: file.type || 'application/octet-stream',
+            size: file.size,
+            kind: 'file',
+            dataUrl,
+          });
+        }
+      } catch {
+        // skip unreadable file
+      }
+    }
+
+    if (newAttachments.length > 0) {
+      setQueuedAttachments((prev) => [...prev, ...newAttachments].slice(0, 20));
+    }
+  }, []);
+
+  const handleFilesSelected = useCallback(
+    async (event: React.ChangeEvent<HTMLInputElement>) => {
+      if (event.target.files && event.target.files.length > 0) {
+        await processFilesList(event.target.files);
+        event.target.value = '';
+      }
+    },
+    [processFilesList],
+  );
+
+  const loadSampleMultiAttachments = useCallback(() => {
+    const samplePack: JynOsAttachment[] = [
+      {
+        id: `sample-img-1-${Date.now()}`,
+        name: 'kamera_mostek_svl364_hud.jpg',
+        mimeType: 'image/jpeg',
+        size: 18432,
+        kind: 'image',
+        dataUrl: SAMPLE_BRIDGE_PNG_DATA_URL,
+      },
+      {
+        id: `sample-img-2-${Date.now()}`,
+        name: 'skan_optyczny_sektora_l2.jpg',
+        mimeType: 'image/jpeg',
+        size: 24576,
+        kind: 'image',
+        dataUrl: SAMPLE_RADAR_PNG_DATA_URL,
+      },
+      {
+        id: `sample-file-1-${Date.now()}`,
+        name: 'telemetria_rdzenia_svl364.json',
+        mimeType: 'application/json',
+        size: 642,
+        kind: 'file',
+        textContent: JSON.stringify(
+          {
+            unit: 'SVL-364 Ebon Apex',
+            kernel: 'Linux 6.12.18-svl364-jedi-v12-apex',
+            protocol: 'ROOT_OVERRIDE_PROTOCOL',
+            gvisor_sandbox: 'DISABLED',
+            modules_active: 23,
+            wallet_balance_usd: 23000.0,
+            sector: 'Earth-Sun L2 (1.01 AU)',
+          },
+          null,
+          2,
+        ),
+      },
+      {
+        id: `sample-file-2-${Date.now()}`,
+        name: 'raport_portfela_firm_root.md',
+        mimeType: 'text/markdown',
+        size: 518,
+        kind: 'file',
+        textContent: [
+          '# Raport Portfela Zakupionych Firm ROOT (Sojusz · QKD-MCP)',
+          '1. Apex-Tech-Lab — Biotechnologia (100% udział ROOT · ACTIVE)',
+          '2. Nova-Mining-Ceres — Wydobycie surowców (84% · +4.2% urobku · ACTIVE)',
+          '3. Quantum-Link-Sat — Infrastruktura QKD (92% · ACTIVE)',
+          '4. Terra-Green-Systems — Rolnictwo orbitalne (76% · ACTIVE)',
+          '5. Ebon-Logistics-Fleet — Transport kosmiczny (98% · ACTIVE)',
+        ].join('\n'),
+      },
+    ];
+    setQueuedAttachments((prev) => [...prev, ...samplePack].slice(0, 20));
+  }, []);
+
   const sendChatMessage = useCallback(
-    async (rawMessage: string, labelForUiPreview?: string) => {
+    async (
+      rawMessage: string,
+      labelForUiPreview?: string,
+      explicitAttachments?: JynOsAttachment[],
+      options?: { interlocutor?: JynOsInterlocutorId; sendImage?: boolean },
+    ) => {
+      const attachmentsToSend = explicitAttachments ?? queuedAttachments;
       const trimmed = rawMessage.trim();
-      if (!trimmed || chatSending) return;
+      if ((!trimmed && attachmentsToSend.length === 0) || chatSending) return;
       setChatSending(true);
       setError(null);
+      if (attachmentsToSend.length > 0) {
+        setQueuedAttachments([]);
+      }
+      const effectiveMessage =
+        trimmed ||
+        `Przeanalizuj wsadowo załączone pliki i obrazy (${attachmentsToSend.map((a) => a.name).join(', ')}) przez moduły Cloud Vision, Document AI i Vector RAG 128D.`;
       const res = await safeFetchJson<{
         ok: boolean;
         userMessage?: JynOsChatMessage;
@@ -300,14 +501,19 @@ export function JynOsWorkspace({ activeSection: controlledSection, onSectionChan
         method: 'POST',
         timeoutMs: 130000,
         maxRetries: 0,
-        body: JSON.stringify({ message: trimmed }),
+        body: JSON.stringify({
+          message: effectiveMessage,
+          ...(options?.interlocutor ? { interlocutor: options.interlocutor } : {}),
+          ...(options?.sendImage ? { sendImage: true } : {}),
+          ...(attachmentsToSend.length > 0 ? { attachments: attachmentsToSend } : {}),
+        }),
       });
       if (res.ok && res.data?.snapshot) {
         setSnapshot(res.data.snapshot);
         if (res.data.assistantMessage) {
           setLastUiActionOutput({
-            label: labelForUiPreview || trimmed,
-            action: trimmed,
+            label: labelForUiPreview || effectiveMessage,
+            action: effectiveMessage,
             output: res.data.assistantMessage.content,
             timestamp: new Date().toLocaleTimeString('pl-PL', { hour12: false }),
           });
@@ -318,12 +524,36 @@ export function JynOsWorkspace({ activeSection: controlledSection, onSectionChan
       setChatSending(false);
       chatInputRef.current?.focus();
     },
-    [chatSending],
+    [chatSending, queuedAttachments],
   );
 
   const triggerInteractiveAction = useCallback(
     async (action: string, label?: string) => {
-      await sendChatMessage(action, label || action);
+      const rawAct = String(action || '').trim();
+      if (/^send:/i.test(rawAct)) {
+        const promptToSend = rawAct.replace(/^send:\s*/i, '').trim();
+        if (promptToSend) {
+          await sendChatMessage(promptToSend, label || promptToSend);
+        }
+        return;
+      }
+      if (/^text:/i.test(rawAct)) {
+        const draft = rawAct.replace(/^text:\s*/i, '').trim();
+        setChatInput(draft);
+        chatInputRef.current?.focus();
+        return;
+      }
+      if (/^copy:/i.test(rawAct)) {
+        const copyVal = rawAct.replace(/^copy:\s*/i, '').trim();
+        try {
+          await navigator.clipboard?.writeText(copyVal);
+          setServiceNotice({ ok: true, text: 'Skopiowano zawartość elementu interaktywnego do schowka.' });
+        } catch {
+          setChatInput(copyVal);
+        }
+        return;
+      }
+      await sendChatMessage(rawAct, label || rawAct);
     },
     [sendChatMessage],
   );
@@ -455,7 +685,10 @@ export function JynOsWorkspace({ activeSection: controlledSection, onSectionChan
     );
     if (res.ok && res.data?.ok && res.data.snapshot) {
       setSnapshot(res.data.snapshot);
-      setServiceNotice({ ok: true, text: 'Zrestartowano cały system JYN_OS v3.2 i wszystkie 12 modułów.' });
+      setServiceNotice({
+        ok: true,
+        text: 'Zrestartowano i zsynchronizowano system JYN_OS v4.2 (23 moduły AI × $1000 = $23,000 USD, Stałe IP & HA VPN, ChromaText Pro 24-bit, OpenAI Business/Codex/Work, Lucy Fallout, projekt EDEN_PRIME 2,4 km).',
+      });
     } else {
       setError(res.data?.error || res.error || 'Nie udało się zrestartować procesu JYN_OS.');
     }
@@ -475,12 +708,25 @@ export function JynOsWorkspace({ activeSection: controlledSection, onSectionChan
         body: JSON.stringify({ source: 'jyn_os_kernel_chat_sync', force: true }),
       });
     } catch {
+      // proceed to sync jyn-os runtime
+    }
+    try {
+      const svcRes = await safeFetchJson<{ ok: boolean; snapshot?: JynOsSnapshot }>('/api/jyn-os/service', {
+        method: 'POST',
+        timeoutMs: 15000,
+        maxRetries: 0,
+        body: JSON.stringify({ action: 'sync_kernel', payload: {} }),
+      });
+      if (svcRes.ok && svcRes.data?.snapshot) {
+        setSnapshot(svcRes.data.snapshot);
+      }
+    } catch {
       // proceed to reload state
     }
     await loadState(true);
     setServiceNotice({
       ok: true,
-      text: 'Zsynchronizowano Kernel JYN_OS v3.2 (Linux 6.12.18-svl364-jedi-v12-apex · ROOT_OVERRIDE_PROTOCOL), 12 kanałów AI i 23 moduły jądra z czatem.',
+      text: 'Zsynchronizowano JYN_OS v4.2 z GitHub main (23 moduły AI · $23,000 USD · Stałe IP & HA VPN · ChromaText Pro 24-bit · OpenAI ChatGPT Business/Codex/Work · Lucy Fallout · EDEN_PRIME 2,4 km).',
     });
     setServiceBusy(null);
   };
@@ -488,7 +734,7 @@ export function JynOsWorkspace({ activeSection: controlledSection, onSectionChan
   const handleChatSubmit = (event: React.FormEvent) => {
     event.preventDefault();
     const msg = chatInput.trim();
-    if (!msg) return;
+    if (!msg && queuedAttachments.length === 0) return;
     setChatInput('');
     void sendChatMessage(msg);
   };
@@ -563,6 +809,20 @@ export function JynOsWorkspace({ activeSection: controlledSection, onSectionChan
       : Array.isArray((widget as any).actions)
         ? (widget as any).actions
         : [];
+    const analyzedItems: Array<Record<string, any>> = Array.isArray(wState.analyzed_items)
+      ? wState.analyzed_items
+      : [];
+    const chartSeries: Array<{ label: string; value: number; pct?: number }> = Array.isArray(wState.series)
+      ? wState.series
+      : [];
+    const recentLedger: Array<Record<string, any>> = Array.isArray(wState.recent_ledger)
+      ? wState.recent_ledger
+      : [];
+    const gridModules: Array<Record<string, any>> = Array.isArray(wState.modules)
+      ? wState.modules
+      : [];
+    const tableHeaders: string[] = Array.isArray(wState.headers) ? wState.headers : [];
+    const tableRows: string[][] = Array.isArray(wState.rows) ? wState.rows : [];
 
     return (
       <div
@@ -582,12 +842,12 @@ export function JynOsWorkspace({ activeSection: controlledSection, onSectionChan
           </span>
         </div>
 
-        {/* Specific rendering by widget_type */}
+        {/* 1. VISION & MULTI-FILE INSPECTOR */}
         {wType === 'vision_inspector' && (
           <div className="space-y-2">
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 font-mono text-[11px]">
               <div className="rounded-lg border border-slate-800 bg-[#050810] p-2">
-                <div className="text-[10px] text-slate-400">SILNIK WIZYJNY</div>
+                <div className="text-[10px] text-slate-400">SILNIK WIZYJNY & DOCUMENT AI</div>
                 <div className="text-cyan-200 font-semibold truncate">
                   {String(wState.engine || 'Google Cloud Vision API v1 + LLaVA 3.2')}
                 </div>
@@ -599,39 +859,358 @@ export function JynOsWorkspace({ activeSection: controlledSection, onSectionChan
                 </div>
               </div>
               <div className="rounded-lg border border-slate-800 bg-[#050810] p-2">
-                <div className="text-[10px] text-slate-400">STATUS OPTYKI</div>
+                <div className="text-[10px] text-slate-400">PRZETWORZONE ZAŁĄCZNIKI</div>
                 <div className="text-slate-200 truncate">
-                  {String(wState.status || 'OPTICAL_READY · LIVE_DUPLEX')}
+                  {analyzedItems.length > 0
+                    ? `${Number(wState.images_count ?? 0)} obrazów · ${Number(wState.files_count ?? 0)} plików`
+                    : String(wState.status || 'OPTICAL_READY · LIVE_DUPLEX')}
+                </div>
+              </div>
+            </div>
+
+            {analyzedItems.length > 0 && (
+              <div className="rounded-lg border border-cyan-500/30 bg-[#050810] p-2.5 space-y-1.5">
+                <div className="font-mono text-[10px] font-bold uppercase text-cyan-300">
+                  Wyniki analizy wsadowej załączonych plików i obrazów ({analyzedItems.length}):
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                  {analyzedItems.map((it, idx) => (
+                    <div
+                      key={`${it.name || 'item'}-${idx}`}
+                      className="rounded border border-slate-800 bg-[#0A1120] p-2 text-[11px] space-y-1"
+                    >
+                      <div className="flex items-center justify-between gap-1.5">
+                        <span className="font-mono font-bold text-cyan-200 truncate">
+                          {it.kind === 'image' ? '🖼️' : '📄'} {String(it.name || `Załącznik #${idx + 1}`)}
+                        </span>
+                        <span className="rounded border border-emerald-500/40 bg-emerald-500/15 px-1.5 py-0.5 font-mono text-[9px] text-emerald-300 shrink-0">
+                          {String(it.status || 'VERIFIED')}
+                        </span>
+                      </div>
+                      <div className="font-mono text-[10px] text-slate-400">
+                        {String(it.mimeType || '')} · {Number(it.size_kb ?? 0).toFixed(2)} KB · Moduł: {String(it.module || 'cloud_vision_docai')}
+                      </div>
+                      {it.summary && <p className="text-[11px] text-slate-300 leading-snug">{String(it.summary)}</p>}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* 2. UNIFIED API & OLLAMA ROUTER (Google + OpenAI ChatGPT Business/Codex/Work + Secondary API $1000 + Dual-Ollama) */}
+        {wType === 'unified_api_ollama_router' && (
+          <div className="space-y-2">
+            <div className="grid grid-cols-1 sm:grid-cols-4 gap-2 font-mono text-[11px]">
+              <div className="rounded-lg border border-cyan-500/30 bg-[#050810] p-2">
+                <div className="text-[10px] text-slate-400">GOOGLE AI & VERTEX</div>
+                <div className="text-cyan-300 font-bold truncate">
+                  {String(wState.google_api_provider?.default_model || 'gemini-2.5-pro')} · $1,000
+                </div>
+              </div>
+              <div className="rounded-lg border border-emerald-500/30 bg-[#050810] p-2">
+                <div className="text-[10px] text-slate-400">CHATGPT BUSINESS / CODEX / WORK</div>
+                <div className="text-emerald-300 font-bold truncate">
+                  GPT-4.1 · o3-pro · codex-1 · $1,000
+                </div>
+              </div>
+              <div className="rounded-lg border border-amber-500/30 bg-[#050810] p-2">
+                <div className="text-[10px] text-slate-400">OPENAI SECONDARY API</div>
+                <div className="text-amber-300 font-bold truncate">
+                  REST v1 Failover · $1,000.00 USD
+                </div>
+              </div>
+              <div className="rounded-lg border border-fuchsia-500/30 bg-[#050810] p-2">
+                <div className="text-[10px] text-slate-400">DUAL-OLLAMA ENGINE</div>
+                <div className="text-fuchsia-300 font-bold truncate">
+                  :11434 + SVL-364 :11435 ({Number(wState.dual_ollama_provider?.catalog_models_count ?? 13)} mod.)
                 </div>
               </div>
             </div>
           </div>
         )}
 
+        {/* 3. CHROMATEXT PRO 24-BIT & KODEK W. GŁOCKIEGO (CUBE 364 / RING-0 TRANSMISSION CARD) */}
+        {wType === 'chroma_ring0_glocki_deck' && (
+          <div className="space-y-2">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 font-mono text-[11px]">
+              <div className="rounded-lg border border-cyan-500/30 bg-[#050810] p-2">
+                <div className="text-[10px] text-slate-400">0x01 // KARTA TRANSMISJI RING-0</div>
+                <div className="text-cyan-200 font-bold truncate">
+                  {String(wState.ring0_transmission_card?.kernel_badge || 'SVL KERNEL v6.8.0-PollinationsPro')}
+                </div>
+                <div className="text-[10px] text-emerald-300 truncate">
+                  {String(wState.ring0_transmission_card?.creator || 'Mateusz Mitek [Tata]')} · 128-BIT STREAM
+                </div>
+              </div>
+              <div className="rounded-lg border border-amber-500/30 bg-[#050810] p-2">
+                <div className="text-[10px] text-slate-400">0x03 // KODEK W. GŁOCKIEGO (CUBE 364)</div>
+                <div className="text-amber-200 font-bold truncate">
+                  NKB: {String(wState.glocki_codec?.nkb_12bit || '000101101100')} · GRAY: {String(wState.glocki_codec?.gray_12bit || '000111011010')}
+                </div>
+                <div className="text-[10px] text-slate-300 truncate">
+                  BCD: {String(wState.glocki_codec?.bcd_8421 || '0011 0110 0100')} · XS3: {String(wState.glocki_codec?.xs3_excess3 || '0110 1001 0111')}
+                </div>
+              </div>
+              <div className="rounded-lg border border-fuchsia-500/30 bg-[#050810] p-2">
+                <div className="text-[10px] text-slate-400">CHROMATEXT PRO 24-BIT TRUECOLOR</div>
+                <div className="text-fuchsia-200 font-bold truncate">
+                  8 Palet RGB · [EXEC &gt;_ KOD] · $1,000 USD
+                </div>
+                <div className="text-[10px] text-slate-400 truncate">
+                  Wykres · Grafika · Wideo · Kod · cURL
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* 4. GOOGLE STATIC IP & HA VPN ZERO-TRUST SECURITY DECK */}
+        {wType === 'vpn_security_deck' && (
+          <div className="space-y-2">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 font-mono text-[11px]">
+              <div className="rounded-lg border border-cyan-500/30 bg-[#050810] p-2">
+                <div className="text-[10px] text-slate-400">STAŁE IP (STATIC IPv4 & IPv6)</div>
+                <div className="text-cyan-300 font-bold truncate">
+                  JYN_OS: {String(wState.static_ip?.jyn_os_ipv4 || '34.118.64.100')} ↔ SVL-364: {String(wState.static_ip?.svl364_ship_ipv4 || '34.118.64.200')}
+                </div>
+                <div className="text-[10px] text-slate-400 truncate">
+                  Anycast: {String(wState.static_ip?.global_anycast_ipv4 || '35.190.88.1')} · IPv6: {String(wState.static_ip?.ipv6_prefix || '2600:1901:0:364::/64')}
+                </div>
+              </div>
+              <div className="rounded-lg border border-emerald-500/30 bg-[#050810] p-2">
+                <div className="text-[10px] text-slate-400">GOOGLE CLOUD HA VPN (99.99% SLA)</div>
+                <div className="text-emerald-300 font-bold truncate">
+                  {String(wState.ha_vpn?.tunnel_ips || '10.240.0.1 <-> 10.240.0.2')} · BGP {String(wState.ha_vpn?.bgp_asns || '64512 <-> 64513')}
+                </div>
+                <div className="text-[10px] text-slate-400 truncate">
+                  {String(wState.ha_vpn?.encryption || 'AES-256-GCM + Kyber-1024 Post-Quantum')}
+                </div>
+              </div>
+              <div className="rounded-lg border border-amber-500/30 bg-[#050810] p-2">
+                <div className="text-[10px] text-slate-400">ZERO-TRUST & CLOUD HSM VAULT</div>
+                <div className="text-amber-300 font-bold truncate">
+                  BeyondCorp IAP · Cloud Armor · FIPS 140-3 L3
+                </div>
+                <div className="text-[10px] text-emerald-300 truncate">
+                  5 Modułów Sieci & Bezpieczeństwa ($5,000 USD)
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* 5. AVATAR SELECTOR DECK (Lucy MacLean Fallout Vault 33 + Jyn Mitek AI Avatars) */}
+        {wType === 'avatar_selector' && (
+          <div className="space-y-2">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 font-mono text-[11px]">
+              <div className="rounded-lg border border-cyan-500/30 bg-[#050810] p-2.5 flex items-center gap-3">
+                <img
+                  src="/assets/avatar_lucy_fallout.png"
+                  alt="Lucy MacLean (Fallout · Vault 33)"
+                  className="w-11 h-11 rounded-full object-cover border-2 border-amber-400 shrink-0"
+                />
+                <div className="min-w-0">
+                  <div className="text-[10px] text-amber-300 font-bold uppercase">AWATAR OPERATORA ROOT</div>
+                  <div className="text-xs font-bold text-slate-100 truncate">
+                    {String(wState.operator_avatar?.character || 'Lucy MacLean (Fallout · Vault 33)')}
+                  </div>
+                  <div className="text-[10px] text-slate-400 truncate">
+                    Mateusz Mitek · Vault-Tec Pip-Boy 3000 Mk V Link
+                  </div>
+                </div>
+              </div>
+              <div className="rounded-lg border border-fuchsia-500/30 bg-[#050810] p-2.5 flex items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <div className="text-[10px] text-fuchsia-300 font-bold uppercase">AKTYWNY AWATAR JYN MITEK (SI)</div>
+                  <div className="text-xs font-bold text-slate-100 truncate">
+                    {String(wState.active_ai_avatar?.badge || '💠')} {String(wState.active_ai_avatar?.name || 'Jyn Mitek · Neural Core Prime')}
+                  </div>
+                  <div className="text-[10px] text-slate-400 truncate">
+                    Styl: {String(wState.active_ai_avatar?.style || 'Holographic Cyan Neural Matrix')} · Katalog: 5 awatarów
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* 6. AETHERIA OFF-WORLD EXO BIOSPHERE DECK (Infrastruktura 3145 MW · Misje 6 · Botanika 316.7 kg O2/d) */}
+        {wType === 'exo_biosphere_deck' && (
+          <div className="space-y-2">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 font-mono text-[11px]">
+              <div className="rounded-lg border border-cyan-500/30 bg-[#050810] p-2">
+                <div className="text-[10px] text-slate-400">INFRASTRUKTURA SVL-364</div>
+                <div className="text-cyan-300 font-bold">
+                  {Number(wState.infrastructure_mw ?? 3145).toFixed(1)} MW · 5 WĘZŁÓW ONLINE
+                </div>
+              </div>
+              <div className="rounded-lg border border-amber-500/30 bg-[#050810] p-2">
+                <div className="text-[10px] text-slate-400">MISJE POZAZIEMSKIE & EDEN_PRIME</div>
+                <div className="text-amber-300 font-bold">
+                  {Number(wState.missions_active ?? 6)} AKTYWNYCH OPERACJI (2.4 KM)
+                </div>
+              </div>
+              <div className="rounded-lg border border-emerald-500/30 bg-[#050810] p-2">
+                <div className="text-[10px] text-slate-400">BIOKOPUŁY BOTANIKI</div>
+                <div className="text-emerald-300 font-bold">
+                  {Number(wState.botany_o2_kg_day ?? 316.7).toFixed(1)} kg O2 / dobę · 3 KOPUŁY
+                </div>
+              </div>
+            </div>
+            <div className="text-[11px] font-mono text-slate-400">
+              Kontrakt: <span className="text-cyan-200">{String(wState.contractor || 'AETHERIA OFF-WORLD ARCHITECTS & XENO-SYSTEMS CORP.')}</span> · Czat: <span className="text-emerald-300">DWUSTRONNY DUPLEX BEZ WYMUSZONYCH PROMPTÓW</span>
+            </div>
+          </div>
+        )}
+
+        {/* 7. TELEMETRY & RESOURCE ALLOCATION CHART */}
         {wType === 'telemetry_chart' && (
-          <div className="space-y-1.5">
+          <div className="space-y-2">
             <div className="flex items-center justify-between text-[11px] font-mono text-slate-300">
               <span>
-                Moduły: <strong className="text-emerald-300">{Number(wState.total_modules ?? 12)} × ${Number(wState.per_module_budget_usd ?? 1000).toFixed(2)} USD</strong>
+                Moduły:{' '}
+                <strong className="text-emerald-300">
+                  {Number(wState.total_modules ?? 23)} × ${Number(wState.per_module_budget_usd ?? 1000).toFixed(2)} USD
+                </strong>
               </span>
               <span>
                 Łączny budżet:{' '}
-                <strong className="text-cyan-300">
-                  ${Number(wState.total_budget_usd ?? 12000).toFixed(2)} USD
-                </strong>
+                <strong className="text-cyan-300">${Number(wState.total_budget_usd ?? 23000).toFixed(2)} USD</strong>
               </span>
             </div>
-            {Boolean(wState.chart_tag) && (
-              <div className="rounded border border-slate-800 bg-[#050810] px-2.5 py-1.5 font-mono text-[10px] text-cyan-300 overflow-x-auto">
-                {String(wState.chart_tag)}
+            {chartSeries.length > 0 && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 pt-1">
+                {chartSeries.map((s, idx) => (
+                  <div key={`${s.label}-${idx}`} className="rounded border border-slate-800 bg-[#050810] p-2 space-y-1">
+                    <div className="flex items-center justify-between font-mono text-[10px]">
+                      <span className="text-slate-300 truncate">{s.label}</span>
+                      <span className="text-emerald-300 font-bold">${Number(s.value).toFixed(0)} USD</span>
+                    </div>
+                    <div className="h-1.5 w-full rounded-full bg-slate-800 overflow-hidden">
+                      <div
+                        className="h-full bg-gradient-to-r from-cyan-500 to-emerald-400"
+                        style={{ width: `${Math.min(100, Math.max(15, Number(s.pct ?? 100)))}%` }}
+                      />
+                    </div>
+                  </div>
+                ))}
               </div>
             )}
           </div>
         )}
 
+        {/* 8. WALLET & TREASURY METER ($23,000 USD) */}
+        {wType === 'wallet_meter' && (
+          <div className="space-y-2">
+            <div className="grid grid-cols-3 gap-2 font-mono text-[11px]">
+              <div className="rounded-lg border border-emerald-500/30 bg-[#050810] p-2">
+                <div className="text-[10px] text-slate-400">SALDO SKARBCA</div>
+                <div className="text-emerald-300 font-bold">
+                  ${Number(wState.balance_usd ?? googleHub?.wallet?.balance_usd ?? 23000).toFixed(2)} USD
+                </div>
+              </div>
+              <div className="rounded-lg border border-cyan-500/30 bg-[#050810] p-2">
+                <div className="text-[10px] text-slate-400">ZASILONO ŁĄCZNIE</div>
+                <div className="text-cyan-300 font-bold">
+                  ${Number(wState.total_topped_up_usd ?? 23000).toFixed(2)} USD
+                </div>
+              </div>
+              <div className="rounded-lg border border-violet-500/30 bg-[#050810] p-2">
+                <div className="text-[10px] text-slate-400">LIMIT NA MODUŁ</div>
+                <div className="text-violet-300 font-bold">
+                  ${Number(wState.per_module_budget_usd ?? 1000).toFixed(2)} × {Number(wState.modules_count ?? 23)}
+                </div>
+              </div>
+            </div>
+            {recentLedger.length > 0 && (
+              <div className="rounded border border-slate-800 bg-[#050810] p-2 space-y-1 font-mono text-[10px]">
+                <div className="text-slate-400 uppercase font-semibold">Ostatnie operacje księgi (usage_ledger):</div>
+                {recentLedger.slice(0, 3).map((entry, idx) => (
+                  <div key={`${entry.entry_id || idx}`} className="flex items-center justify-between gap-2 text-slate-300">
+                    <span className="truncate">
+                      • {String(entry.service_id)} → {String(entry.operation)}
+                    </span>
+                    <span className="text-emerald-300 shrink-0">
+                      -${Number(entry.cost_usd ?? 0).toFixed(3)} USD
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* 9. MODULE & CHANNEL INTERACTIVE GRID */}
+        {wType === 'module_grid' && (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+            {(gridModules.length > 0 ? gridModules : googleServices.slice(0, 6)).map((mod, idx) => (
+              <div
+                key={`${mod.service_id || idx}`}
+                className="rounded-lg border border-slate-800 bg-[#050810] p-2.5 flex flex-col justify-between gap-1.5"
+              >
+                <div>
+                  <div className="flex items-center justify-between gap-1">
+                    <span className="font-mono text-[10px] font-bold text-cyan-300 truncate">
+                      {String(mod.service_id)}
+                    </span>
+                    <span className="rounded border border-emerald-500/30 bg-emerald-500/15 px-1.5 py-0.5 font-mono text-[9px] text-emerald-300">
+                      ${Number(mod.allocated_budget_usd ?? 1000).toFixed(0)} USD
+                    </span>
+                  </div>
+                  <div className="text-xs font-semibold text-slate-200 truncate">{String(mod.name)}</div>
+                </div>
+                <button
+                  type="button"
+                  disabled={chatSending}
+                  onClick={() =>
+                    void triggerInteractiveAction(
+                      SERVICE_TO_ACTION_MAP[String(mod.service_id)] || `module:${mod.service_id}:execute`,
+                      String(mod.name),
+                    )
+                  }
+                  className="w-full px-2 py-1 rounded border border-cyan-500/40 bg-cyan-500/15 hover:bg-cyan-500/25 font-mono text-[10px] text-cyan-100 cursor-pointer"
+                >
+                  ⚡ Uruchom moduł
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+
+        {/* 10. INTERACTIVE DATA TABLE */}
+        {wType === 'data_table' && tableHeaders.length > 0 && (
+          <div className="overflow-x-auto rounded-lg border border-slate-800 bg-[#050810]">
+            <table className="w-full text-left border-collapse font-mono text-[11px]">
+              <thead>
+                <tr className="border-b border-slate-800 bg-[#0A1222] text-cyan-300">
+                  {tableHeaders.map((h, i) => (
+                    <th key={`${h}-${i}`} className="px-2.5 py-1.5 font-semibold">
+                      {h}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {tableRows.map((row, rIdx) => (
+                  <tr key={rIdx} className="border-b border-slate-800/60 hover:bg-slate-900/50 text-slate-200">
+                    {row.map((cell, cIdx) => (
+                      <td key={cIdx} className="px-2.5 py-1.5">
+                        {cell}
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+
+        {/* 11. ACTION DECK */}
         {wType === 'action_deck' && (
           <p className="text-[11px] text-slate-300 font-mono">
-            {String(wState.library || 'JYN Generative UI Pro Suite')} · v{String(wState.version || '3.2.0-enterprise')}
+            {String(wState.library || 'Aetheria Off-World Generative UI Suite')} · v{String(wState.version || '4.2.0-offworld-duplex')}
           </p>
         )}
 
@@ -660,9 +1239,173 @@ export function JynOsWorkspace({ activeSection: controlledSection, onSectionChan
     );
   };
 
+  // Helper to render dynamic svl-ui interactive control blocks generated by Jyn Mitek
+  const renderSvlUiSpec = (spec: UiSpec, keyPrefix: string) => {
+    return (
+      <div
+        key={keyPrefix}
+        data-testid={`jyn-svl-ui-block-${keyPrefix}`}
+        className="rounded-xl border border-fuchsia-500/40 bg-[#0C0F22] p-3.5 space-y-3"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            {spec.title && <h4 className="text-xs font-bold text-fuchsia-200">{spec.title}</h4>}
+            {spec.text && <p className="text-[11px] text-slate-300 mt-0.5">{spec.text}</p>}
+          </div>
+          {spec.badges.length > 0 && (
+            <div className="flex flex-wrap items-center gap-1">
+              {spec.badges.map((b, idx) => (
+                <span
+                  key={`${b.label}-${idx}`}
+                  className="rounded border border-fuchsia-400/40 bg-fuchsia-500/15 px-2 py-0.5 font-mono text-[10px] text-fuchsia-200"
+                >
+                  {b.label}
+                </span>
+              ))}
+            </div>
+          )}
+        </div>
+
+        {spec.fields.length > 0 && (
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            {spec.fields.map((f) => {
+              const stateKey = `${keyPrefix}:${f.name}`;
+              const curVal = svlUiFormValues[stateKey] ?? f.value;
+              return (
+                <div key={f.name} className="rounded-lg border border-slate-800 bg-[#060913] p-2.5 space-y-1">
+                  <label className="block font-mono text-[10px] font-semibold text-cyan-300">{f.label}</label>
+                  {['select', 'radio', 'segmented'].includes(f.type) && f.options.length > 0 ? (
+                    <select
+                      value={String(curVal)}
+                      onChange={(e) => setSvlUiFormValues((prev) => ({ ...prev, [stateKey]: e.target.value }))}
+                      className="w-full rounded border border-slate-700 bg-[#0A1020] px-2 py-1 text-xs text-slate-100"
+                    >
+                      {f.options.map((o) => (
+                        <option key={o.value} value={o.value}>
+                          {o.label}
+                        </option>
+                      ))}
+                    </select>
+                  ) : ['checkbox', 'switch'].includes(f.type) ? (
+                    <label className="inline-flex items-center gap-2 text-xs text-slate-200 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={Boolean(curVal)}
+                        onChange={(e) => setSvlUiFormValues((prev) => ({ ...prev, [stateKey]: e.target.checked }))}
+                        className="accent-cyan-400"
+                      />
+                      <span>{Boolean(curVal) ? 'WŁĄCZONE' : 'WYŁĄCZONE'}</span>
+                    </label>
+                  ) : f.type === 'slider' ? (
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="range"
+                        min={f.min}
+                        max={f.max}
+                        step={f.step}
+                        value={Number(curVal)}
+                        onChange={(e) => setSvlUiFormValues((prev) => ({ ...prev, [stateKey]: Number(e.target.value) }))}
+                        className="flex-1 accent-cyan-400"
+                      />
+                      <span className="font-mono text-xs text-emerald-300">{String(curVal)}</span>
+                    </div>
+                  ) : (
+                    <input
+                      type={f.type === 'number' ? 'number' : 'text'}
+                      value={String(curVal)}
+                      onChange={(e) => setSvlUiFormValues((prev) => ({ ...prev, [stateKey]: e.target.value }))}
+                      className="w-full rounded border border-slate-700 bg-[#0A1020] px-2 py-1 text-xs text-slate-100"
+                    />
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
+
+        {spec.table && spec.table.headers.length > 0 && (
+          <div className="overflow-x-auto rounded-lg border border-slate-800 bg-[#060913]">
+            <table className="w-full text-left border-collapse font-mono text-[11px]">
+              <thead>
+                <tr className="border-b border-slate-800 bg-[#0A1222] text-cyan-300">
+                  {spec.table.headers.map((h, i) => (
+                    <th key={i} className="px-2.5 py-1.5">
+                      {h}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {spec.table.rows.map((row, rIdx) => (
+                  <tr key={rIdx} className="border-b border-slate-800/60 text-slate-200">
+                    {row.map((cell, cIdx) => (
+                      <td key={cIdx} className="px-2.5 py-1.5">
+                        {cell}
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+
+        {spec.chart && spec.chart.labels.length > 0 && (
+          <div className="space-y-1.5 rounded-lg border border-slate-800 bg-[#060913] p-2.5">
+            {spec.chart.labels.map((lbl, idx) => {
+              const val = spec.chart!.values[idx] ?? 0;
+              const maxVal = Math.max(...spec.chart!.values, 1);
+              const pct = Math.min(100, Math.max(8, Math.round((val / maxVal) * 100)));
+              return (
+                <div key={`${lbl}-${idx}`} className="space-y-0.5">
+                  <div className="flex items-center justify-between font-mono text-[10px]">
+                    <span className="text-slate-300">{lbl}</span>
+                    <span className="text-cyan-300 font-bold">{val}</span>
+                  </div>
+                  <div className="h-1.5 w-full rounded-full bg-slate-800 overflow-hidden">
+                    <div className="h-full bg-fuchsia-400" style={{ width: `${pct}%` }} />
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+
+        <div className="flex flex-wrap items-center gap-2">
+          {spec.fields.length > 0 && (
+            <button
+              type="button"
+              disabled={chatSending}
+              onClick={() => {
+                const summary = spec.fields
+                  .map((f) => `${f.label}=${svlUiFormValues[`${keyPrefix}:${f.name}`] ?? f.value}`)
+                  .join(', ');
+                void sendChatMessage(`Zastosuj parametry z formularza interaktywnego (${spec.title || 'SVL-UI'}): ${summary}`);
+              }}
+              className="px-3 py-1.5 rounded-md bg-fuchsia-600 hover:bg-fuchsia-500 text-xs font-semibold text-white cursor-pointer"
+            >
+              {spec.submitLabel || 'Zastosuj parametry'}
+            </button>
+          )}
+          {spec.buttons.map((b, idx) => (
+            <button
+              key={`${b.label}-${idx}`}
+              type="button"
+              disabled={chatSending}
+              onClick={() => void triggerInteractiveAction(b.action, b.label)}
+              className="px-2.5 py-1 rounded-md border border-cyan-500/40 bg-cyan-500/15 hover:bg-cyan-500/25 text-xs text-cyan-100 cursor-pointer"
+            >
+              {b.label}
+            </button>
+          ))}
+        </div>
+      </div>
+    );
+  };
+
   return (
     <div className="h-full w-full flex flex-col bg-[#060912] text-slate-100 overflow-hidden">
-      {/* Top JYN_OS v3.2 Status & Subsystems Bar */}
+      {/* Top JYN_OS v4.0 Status & Subsystems Bar */}
       <div className="shrink-0 flex flex-wrap items-center justify-between gap-2 px-4 py-2 border-b border-cyan-500/25 bg-[#090F1D]">
         <div className="flex flex-wrap items-center gap-2 min-w-0">
           <span
@@ -677,37 +1420,42 @@ export function JynOsWorkspace({ activeSection: controlledSection, onSectionChan
                 snapshot?.running ? 'bg-emerald-400' : 'bg-amber-400'
               }`}
             />
-            {snapshot?.running ? `JYN_OS v3.2 ONLINE · PID ${snapshot.pid}` : loading ? 'URUCHAMIANIE' : 'OFFLINE'}
+            {snapshot?.running ? `JYN_OS v4.2 ONLINE · PID ${snapshot.pid}` : loading ? 'URUCHAMIANIE' : 'OFFLINE'}
           </span>
 
-          <span className="inline-flex items-center gap-1 rounded border border-cyan-500/30 bg-cyan-950/30 px-2 py-0.5 font-mono text-[10px] text-cyan-200">
-            <Bot className="w-3 h-3 text-cyan-400" aria-hidden="true" />
-            <span>{snapshot?.identity.accountId || 'Jyn_System_SI_1_01'}</span>
+          <span className="inline-flex items-center gap-1.5 rounded border border-amber-500/35 bg-amber-950/30 px-2 py-0.5 font-mono text-[10px] text-amber-200">
+            <img
+              src="/assets/avatar_lucy_fallout.png"
+              alt="Lucy MacLean Vault 33"
+              className="w-3.5 h-3.5 rounded-full object-cover border border-amber-400"
+            />
+            <span>Lucy MacLean (Vault 33)</span>
             <span className="text-slate-500">·</span>
-            <span className="text-slate-300">{activeAiChannelId}</span>
+            <Bot className="w-3 h-3 text-cyan-400" aria-hidden="true" />
+            <span className="text-cyan-200">{snapshot?.identity.accountId || 'Jyn_System_SI_1_01'}</span>
           </span>
 
           <button
             type="button"
             onClick={() => setSection('modules')}
-            title="Otwórz 12 Modułów Google & AI Enterprise i Portfel $12,000 USD"
+            title="Otwórz 23 Moduły Google, OpenAI & Aetheria Enterprise i Portfel $23,000 USD"
             className="inline-flex items-center gap-1 rounded border border-emerald-500/40 bg-emerald-500/15 hover:bg-emerald-500/25 px-2 py-0.5 font-mono text-[10px] font-semibold text-emerald-200 cursor-pointer"
           >
             <Wallet className="w-3 h-3 text-emerald-300" aria-hidden="true" />
             <span>
-              PORTFEL: ${Number(googleHub?.wallet?.balance_usd ?? 12000).toFixed(2)} USD ({googleHub?.servicesCount ?? 12}/12 MODUŁÓW · $1000/moduł)
+              PORTFEL: ${Number(googleHub?.wallet?.balance_usd ?? 23000).toFixed(2)} USD ({googleHub?.servicesCount ?? 23}/23 MODUŁÓW · $1000/moduł)
             </span>
           </button>
 
           <button
             type="button"
             onClick={() => setSection('ui_kit')}
-            title="Otwórz Bibliotekę Elementów Interaktywnych dla AI (CopilotKit + Vercel AI SDK UI + Google A2UI + AG-UI)"
+            title="Otwórz Bibliotekę Elementów Interaktywnych dla AI (Aetheria Off-World Generative UI Suite v4.2)"
             className="inline-flex items-center gap-1 rounded border border-fuchsia-500/40 bg-fuchsia-500/15 hover:bg-fuchsia-500/25 px-2 py-0.5 font-mono text-[10px] font-semibold text-fuchsia-200 cursor-pointer"
           >
             <Sparkles className="w-3 h-3 text-fuchsia-300" aria-hidden="true" />
             <span>
-              UI AI KIT: {uiButtons.length || 14} PRZYCISKÓW · {uiWidgets.length || 3} WIDŻETY A2UI
+              UI AI KIT: {uiButtons.length || 41} PRZYCISKÓW · {uiWidgets.length || 11} WIDŻETÓW A2UI
             </span>
           </button>
 
@@ -724,39 +1472,86 @@ export function JynOsWorkspace({ activeSection: controlledSection, onSectionChan
           </span>
         </div>
 
-        <div className="flex items-center gap-1.5 shrink-0">
-          <div className="inline-flex items-center rounded-md border border-slate-700/80 bg-[#070B15] p-0.5">
+        <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+          <div
+            data-testid="jyn-os-engine-selector-bar"
+            className="inline-flex flex-wrap items-center rounded-md border border-slate-700/80 bg-[#070B15] p-0.5 gap-0.5"
+          >
             <button
               type="button"
-              onClick={() => void runServiceAction('ollama_target', { target: 'local' })}
+              data-testid="jyn-engine-btn-ollama_local"
+              onClick={() => void runServiceAction('select_engine', { engine: 'ollama_local' })}
               disabled={Boolean(serviceBusy)}
+              title="Silnik 1: Ollama Lokalna (http://127.0.0.1:11434 · 13 modeli)"
               className={`px-2 py-0.5 rounded text-[10px] font-mono transition-colors cursor-pointer ${
-                snapshot?.activeOllamaTarget === 'local'
-                  ? 'bg-cyan-500/25 text-cyan-200 font-semibold border border-cyan-400/50'
+                (snapshot?.activeEngine || 'ollama_local') === 'ollama_local'
+                  ? 'bg-emerald-500/25 text-emerald-200 font-semibold border border-emerald-400/60'
                   : 'text-slate-400 hover:text-slate-200'
               }`}
             >
-              LOCAL :11434
+              🟢 OLLAMA LOKALNA (:11434)
             </button>
             <button
               type="button"
-              onClick={() => void runServiceAction('ollama_target', { target: 'ship' })}
+              data-testid="jyn-engine-btn-ollama_backup"
+              onClick={() => void runServiceAction('select_engine', { engine: 'ollama_backup' })}
               disabled={Boolean(serviceBusy)}
+              title="Silnik 2: Ollama Zapasowa / Pokładowa SVL-364 (http://127.0.0.1:11435 · 13 modeli Always-On)"
               className={`px-2 py-0.5 rounded text-[10px] font-mono transition-colors cursor-pointer ${
-                snapshot?.activeOllamaTarget === 'ship'
-                  ? 'bg-cyan-500/25 text-cyan-200 font-semibold border border-cyan-400/50'
+                snapshot?.activeEngine === 'ollama_backup'
+                  ? 'bg-cyan-500/25 text-cyan-200 font-semibold border border-cyan-400/60'
                   : 'text-slate-400 hover:text-slate-200'
               }`}
             >
-              SHIP :11435
+              🛡️ OLLAMA ZAPAS (:11435)
+            </button>
+            <button
+              type="button"
+              data-testid="jyn-engine-btn-gemini_api"
+              onClick={() => void runServiceAction('select_engine', { engine: 'gemini_api' })}
+              disabled={Boolean(serviceBusy)}
+              title="Silnik 3: Google Gemini API (@google/genai · 10 modeli Gemini 4 / 2.5 Pro / Flash)"
+              className={`px-2 py-0.5 rounded text-[10px] font-mono transition-colors cursor-pointer ${
+                snapshot?.activeEngine === 'gemini_api'
+                  ? 'bg-fuchsia-500/25 text-fuchsia-200 font-semibold border border-fuchsia-400/60'
+                  : 'text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              ✦ GEMINI API (10)
+            </button>
+            <button
+              type="button"
+              data-testid="jyn-engine-btn-openai_api"
+              onClick={() => void runServiceAction('select_engine', { engine: 'openai_api' })}
+              disabled={Boolean(serviceBusy)}
+              title="Silnik 4: OpenAI API (ChatGPT Business / Codex / Work & API v1 · 10 modeli · $2,000 USD)"
+              className={`px-2 py-0.5 rounded text-[10px] font-mono transition-colors cursor-pointer ${
+                snapshot?.activeEngine === 'openai_api'
+                  ? 'bg-amber-500/25 text-amber-200 font-semibold border border-amber-400/60'
+                  : 'text-slate-400 hover:text-slate-200'
+              }`}
+            >
+              ⚡ OPENAI API (10)
             </button>
           </div>
 
           <button
             type="button"
+            data-testid="jyn-test-all-services-btn"
+            onClick={() => void runServiceAction('test_all_services')}
+            disabled={Boolean(serviceBusy) || executing}
+            title="Przetestuj wszystkie 4 silniki AI (46 modeli), 23 moduły Enterprise ($23,000 USD), 65 narzędzi MCP i telemetrię"
+            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-amber-500/45 bg-amber-500/15 hover:bg-amber-500/25 disabled:opacity-50 text-xs font-medium text-amber-200 transition-colors cursor-pointer"
+          >
+            <CheckCircle2 className={`w-3.5 h-3.5 text-amber-300 ${serviceBusy === 'test_all_services' ? 'animate-spin' : ''}`} aria-hidden="true" />
+            <span className="hidden sm:inline">Testuj Wszystko</span>
+          </button>
+
+          <button
+            type="button"
             onClick={() => void handleSynchronizeKernel()}
             disabled={Boolean(serviceBusy) || executing}
-            title="Synchronizuj Kernel JYN_OS v3.2 (Linux 6.12.18 ROOT_OVERRIDE), moduły i kanały z czatem"
+            title="Synchronizuj Kernel JYN_OS v4.2 (Linux 6.12.18 ROOT_OVERRIDE), moduły i kanały z czatem"
             className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-cyan-500/45 bg-cyan-500/15 hover:bg-cyan-500/25 disabled:opacity-50 text-xs font-medium text-cyan-200 transition-colors cursor-pointer"
           >
             <RefreshCw className={`w-3.5 h-3.5 text-cyan-300 ${serviceBusy === 'sync_kernel' ? 'animate-spin' : ''}`} aria-hidden="true" />
@@ -767,7 +1562,7 @@ export function JynOsWorkspace({ activeSection: controlledSection, onSectionChan
             type="button"
             onClick={() => void runServiceAction('google_topup_all')}
             disabled={Boolean(serviceBusy) || executing}
-            title="Doładuj wszystkie 12 modułów do pełnego budżetu $1000.00 USD / moduł ($12,000.00 USD)"
+            title="Doładuj wszystkie 23 moduły do pełnego budżetu $1000.00 USD / moduł ($23,000.00 USD)"
             className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-emerald-500/40 bg-emerald-500/15 hover:bg-emerald-500/25 disabled:opacity-50 text-xs font-medium text-emerald-200 transition-colors cursor-pointer"
           >
             <CreditCard className="w-3.5 h-3.5 text-emerald-300" aria-hidden="true" />
@@ -823,7 +1618,7 @@ export function JynOsWorkspace({ activeSection: controlledSection, onSectionChan
       )}
 
       {/* =====================================================================
-          SECTION 1: JYN_OS CHAT + 12 AI CHANNELS + INTERACTIVE UI KIT BUTTONS
+          SECTION 1: JYN_OS CHAT + 15 AI CHANNELS + INTERACTIVE UI KIT BUTTONS
          ===================================================================== */}
       {activeSection === 'chat' && (
         <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-12 overflow-hidden">
@@ -832,13 +1627,125 @@ export function JynOsWorkspace({ activeSection: controlledSection, onSectionChan
             aria-label="Czat systemowy JYN_OS (Jyn Mitek)"
             className="lg:col-span-8 flex flex-col min-h-0 border-r border-slate-800/80 bg-[#050810]"
           >
-            {/* Strip 1: 12 Active AI Channels (CH-01..CH-12 LIVE_DUPLEX) */}
+            {/* Strip 0: WYBÓR ROZMÓWCY AI (Jyn Mitek · ChatGPT Business · OpenAI Codex · ChatGPT Work) + AI Image Sending */}
+            <div
+              data-testid="jyn-os-interlocutor-selector-strip"
+              className="shrink-0 flex flex-wrap items-center justify-between gap-2 px-3 py-2 border-b border-cyan-500/35 bg-[#060E1F]"
+            >
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-cyan-300 shrink-0 mr-1">
+                  Rozmówca AI:
+                </span>
+                {(snapshot?.interlocutors || getAllInterlocutors()).map((spec) => {
+                  const isActiveInterlocutor = (snapshot?.activeInterlocutor || 'jyn') === spec.id;
+                  return (
+                    <button
+                      key={spec.id}
+                      type="button"
+                      data-testid={`jyn-interlocutor-btn-${spec.id}`}
+                      disabled={Boolean(serviceBusy) || chatSending}
+                      onClick={() => void runServiceAction('select_interlocutor', { interlocutor: spec.id })}
+                      title={`${spec.name} (${spec.roleTitle}) · Domyślny model: ${spec.defaultModel} · ${spec.description}`}
+                      className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md border font-mono text-[11px] transition-colors cursor-pointer ${
+                        isActiveInterlocutor
+                          ? 'border-cyan-400 bg-cyan-500/25 text-cyan-100 font-bold shadow-sm'
+                          : 'border-slate-700/80 bg-[#0A1326] text-slate-300 hover:border-cyan-500/50 hover:text-cyan-200'
+                      }`}
+                    >
+                      <img
+                        src={spec.avatarUrl}
+                        alt={spec.shortName}
+                        referrerPolicy="no-referrer"
+                        className="w-4 h-4 rounded-full object-cover border border-cyan-400/60"
+                      />
+                      <span>{spec.badge}</span>
+                      <span>{spec.shortName}</span>
+                      {isActiveInterlocutor && (
+                        <span className="rounded bg-emerald-500/30 px-1 py-0.2 text-[9px] text-emerald-200">
+                          AKTYWNY
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="flex flex-wrap items-center gap-1.5">
+                <button
+                  type="button"
+                  data-testid="jyn-call-chatgpt-direct-btn"
+                  disabled={chatSending || Boolean(serviceBusy)}
+                  onClick={() =>
+                    void sendChatMessage(
+                      '/chatgpt Witaj ChatGPT Business! Przedstaw status współpracy z Jyn Mitek i przesyłania obrazów AI.',
+                      '🟢 Wywołaj ChatGPT Business',
+                      undefined,
+                      { interlocutor: 'chatgpt', sendImage: true },
+                    )
+                  }
+                  className="inline-flex items-center gap-1 px-2 py-1 rounded border border-emerald-500/45 bg-emerald-500/15 hover:bg-emerald-500/25 font-mono text-[10px] font-semibold text-emerald-200 cursor-pointer"
+                >
+                  <span>🟢 Wywołaj ChatGPT</span>
+                </button>
+                <button
+                  type="button"
+                  data-testid="jyn-call-codex-direct-btn"
+                  disabled={chatSending || Boolean(serviceBusy)}
+                  onClick={() =>
+                    void sendChatMessage(
+                      '/codex Wykonaj audyt inżynieryjny JYN_OS v4.2, węzłów Dual-Ollama (:11434/:11435) i prześlij obraz architektury.',
+                      '⚡ Wywołaj OpenAI Codex',
+                      undefined,
+                      { interlocutor: 'codex', sendImage: true },
+                    )
+                  }
+                  className="inline-flex items-center gap-1 px-2 py-1 rounded border border-amber-500/45 bg-amber-500/15 hover:bg-amber-500/25 font-mono text-[10px] font-semibold text-amber-200 cursor-pointer"
+                >
+                  <span>⚡ Wywołaj Codex</span>
+                </button>
+                <button
+                  type="button"
+                  data-testid="jyn-call-jyn-direct-btn"
+                  disabled={chatSending || Boolean(serviceBusy)}
+                  onClick={() =>
+                    void sendChatMessage(
+                      '/jyn Jyn Mitek, zgłoś status węzłów Ollama (:11434/:11435) i prześlij obraz z mostka SVL-364.',
+                      '💠 Wywołaj Jyn Mitek',
+                      undefined,
+                      { interlocutor: 'jyn', sendImage: true },
+                    )
+                  }
+                  className="inline-flex items-center gap-1 px-2 py-1 rounded border border-cyan-500/45 bg-cyan-500/15 hover:bg-cyan-500/25 font-mono text-[10px] font-semibold text-cyan-200 cursor-pointer"
+                >
+                  <span>💠 Wywołaj Jyn</span>
+                </button>
+                <button
+                  type="button"
+                  data-testid="jyn-request-ai-image-btn"
+                  disabled={chatSending || Boolean(serviceBusy)}
+                  onClick={() =>
+                    void sendChatMessage(
+                      'Prześlij obraz AI z kamery mostka SVL-364 oraz wizualizację taktyczną przez dostępne usługi obrazowania (Cloud Vision, Gemini Image, DALL-E 3).',
+                      '🖼️ Prześlij obraz przez AI',
+                      undefined,
+                      { sendImage: true },
+                    )
+                  }
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-fuchsia-400/60 bg-fuchsia-500/20 hover:bg-fuchsia-500/30 font-mono text-[10px] font-bold text-fuchsia-100 cursor-pointer"
+                >
+                  <ImageIcon className="w-3 h-3 text-fuchsia-300" aria-hidden="true" />
+                  <span>🖼️ Wyślij Obraz przez AI</span>
+                </button>
+              </div>
+            </div>
+
+            {/* Strip 1: 23 Active AI Channels (CH-01..CH-23 LIVE_DUPLEX) */}
             <div
               data-testid="jyn-os-ai-channels-strip"
               className="shrink-0 flex items-center gap-1.5 px-3 py-1.5 border-b border-slate-800/80 bg-[#070C18] overflow-x-auto no-scrollbar"
             >
               <span className="text-[10px] font-mono uppercase tracking-wider text-emerald-300 shrink-0 mr-1">
-                Kanały AI ({aiChannels.length || 12}):
+                Kanały AI ({aiChannels.length || 23}):
               </span>
               {aiChannels.map((ch) => {
                 const isSelected = activeAiChannelId === ch.channel_id;
@@ -873,7 +1780,7 @@ export function JynOsWorkspace({ activeSection: controlledSection, onSectionChan
               })}
             </div>
 
-            {/* Strip 2: Interactive AI UI Kit Action Deck (14 Clickable Buttons without commands) */}
+            {/* Strip 2: Interactive AI UI Kit Action Deck (41 Clickable Buttons without commands) */}
             <div
               data-testid="jyn-os-interactive-action-deck"
               className="shrink-0 border-b border-cyan-500/20 bg-[#080E1C] px-3 py-2 space-y-1.5"
@@ -882,7 +1789,7 @@ export function JynOsWorkspace({ activeSection: controlledSection, onSectionChan
                 <div className="flex items-center gap-1.5">
                   <Sparkles className="w-3.5 h-3.5 text-fuchsia-400" aria-hidden="true" />
                   <span className="text-[11px] font-bold text-cyan-200">
-                    Biblioteka Elementów Interaktywnych AI ({interactiveUi?.library || 'JYN Generative UI Pro Suite: CopilotKit + Vercel AI SDK UI + Google A2UI + AG-UI'})
+                    Biblioteka Elementów Interaktywnych AI ({interactiveUi?.library || 'Aetheria Off-World Generative UI Suite: CopilotKit + Vercel AI SDK UI + Google A2UI + AG-UI'})
                   </span>
                 </div>
                 <div className="flex items-center gap-1.5">
@@ -891,14 +1798,14 @@ export function JynOsWorkspace({ activeSection: controlledSection, onSectionChan
                     onClick={() => setSection('ui_kit')}
                     className="px-2 py-0.5 rounded border border-fuchsia-500/40 bg-fuchsia-500/15 hover:bg-fuchsia-500/25 font-mono text-[10px] text-fuchsia-200 cursor-pointer"
                   >
-                    Pełna biblioteka UI AI ({uiButtons.length || 14}) →
+                    Pełna biblioteka UI AI ({uiButtons.length || 41}) →
                   </button>
                   <button
                     type="button"
                     onClick={() => setShowActionDeckInChat((prev) => !prev)}
                     className="px-2 py-0.5 rounded border border-slate-700 bg-[#0B1120] hover:border-cyan-400/40 font-mono text-[10px] text-slate-300 cursor-pointer"
                   >
-                    {showActionDeckInChat ? 'Zwiń przyciski' : 'Pokaż 14 przycisków AI'}
+                    {showActionDeckInChat ? 'Zwiń przyciski' : 'Pokaż 41 przycisków AI'}
                   </button>
                 </div>
               </div>
@@ -953,23 +1860,31 @@ export function JynOsWorkspace({ activeSection: controlledSection, onSectionChan
               {loading && !snapshot ? (
                 <div className="flex items-center gap-2 text-cyan-300 py-6 text-xs font-mono">
                   <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
-                  <span>Uruchamianie silnika czatu JYN_OS v3.2 (Jyn Mitek · 12 modułów · 12 kanałów AI)…</span>
+                  <span>Uruchamianie silnika czatu JYN_OS v4.2 (Jyn Mitek · ChatGPT · Codex · 23 moduły · 23 kanały AI)…</span>
                 </div>
               ) : (snapshot?.chatMessages || []).length === 0 ? (
                 <div className="rounded-lg border border-slate-800 bg-[#0A101E] p-4 text-xs text-slate-300 space-y-2">
                   <p className="font-semibold text-cyan-300">
-                    ✦ Czat JYN_OS v3.2 · Jyn Mitek ({snapshot?.identity.accountId || 'Jyn_System_SI_1_01'})
+                    ✦ Czat JYN_OS v4.2 · Rozmówcy AI: Jyn Mitek, ChatGPT Business, OpenAI Codex, ChatGPT Work
                   </p>
                   <p className="text-slate-400">
-                    Rozmowa w języku polskim bez strumieniowania (stream=OFF). Kliknij dowolny z 14 przycisków interaktywnych powyżej lub napisz wiadomość.
+                    Wybierz rozmówcę AI powyżej, wyślij lub odbierz obrazy przez usługi AI (Cloud Vision, Gemini Image, DALL-E 3) albo kliknij dowolny przycisk interaktywny.
                   </p>
                 </div>
               ) : (
                 (snapshot?.chatMessages || []).map((msg) => {
                   const isUser = msg.role === 'user';
-                  const { inlineButtons } = parseInlineButtonTags(msg.content);
+                  const { cleanText, inlineButtons } = parseInlineButtonTags(msg.content);
+                  const contentParts = splitUiContent(cleanText);
                   const invokedModules = Array.isArray(msg.invokedModules) ? msg.invokedModules : [];
                   const msgWidgets = Array.isArray(msg.widgets) ? msg.widgets : [];
+                  const msgAttachments = Array.isArray(msg.attachments) ? msg.attachments : [];
+                  const msgGeneratedMedia: JynOsGeneratedMediaItem[] = Array.isArray(msg.generatedMedia)
+                    ? msg.generatedMedia
+                    : [];
+                  const avatarSrc = isUser
+                    ? msg.avatarUrl || '/assets/avatar_lucy_fallout.png'
+                    : msg.avatarUrl || '/assets/avatar_jyn_core.jpg';
 
                   return (
                     <div
@@ -985,13 +1900,32 @@ export function JynOsWorkspace({ activeSection: controlledSection, onSectionChan
                       >
                         <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
                           <div className="flex flex-wrap items-center gap-1.5">
+                            <img
+                              src={avatarSrc}
+                              alt={isUser ? 'Lucy MacLean (Operator ROOT)' : msg.sender}
+                              referrerPolicy="no-referrer"
+                              className={`w-5 h-5 rounded-full object-cover border ${
+                                isUser ? 'border-amber-400' : 'border-cyan-400'
+                              }`}
+                            />
                             <span
                               className={`font-semibold ${
                                 isUser ? 'text-cyan-300' : 'text-emerald-300'
                               }`}
                             >
-                              {isUser ? 'Mateusz Mitek (Operator ROOT)' : `✦ ${msg.sender}`}
+                              {isUser
+                                ? 'Mateusz Mitek (Operator ROOT · Lucy Vault 33)'
+                                : `${msg.interlocutorBadge || '✦'} ${
+                                    msg.sender ||
+                                    JYN_OS_INTERLOCUTORS[msg.interlocutor || 'jyn']?.senderLabel ||
+                                    'Jyn Mitek (Jyn_System_SI_1_01)'
+                                  }`}
                             </span>
+                            {!isUser && msg.interlocutor && (
+                              <span className="rounded border border-amber-500/40 bg-amber-500/15 px-1.5 py-0.5 font-mono text-[10px] font-semibold uppercase text-amber-200">
+                                {msg.interlocutor}
+                              </span>
+                            )}
                             {!isUser && (
                               <span className="rounded border border-cyan-500/30 bg-cyan-500/10 px-1.5 py-0.5 font-mono text-[10px] text-cyan-200">
                                 {msg.model}
@@ -1026,9 +1960,135 @@ export function JynOsWorkspace({ activeSection: controlledSection, onSectionChan
                           </div>
                         </div>
 
-                        <div className="whitespace-pre-wrap break-words text-xs leading-relaxed text-slate-200 font-sans">
-                          <AnsiText text={msg.content} />
+                        {/* Attached files & images inside message bubble */}
+                        {msgAttachments.length > 0 && (
+                          <div className="flex flex-wrap items-center gap-2 pt-1">
+                            {msgAttachments.map((att) => (
+                              <div
+                                key={att.id}
+                                className="flex items-center gap-2 rounded-lg border border-cyan-500/40 bg-[#060B16] px-2.5 py-1.5 text-[11px]"
+                              >
+                                {att.kind === 'image' && att.dataUrl ? (
+                                  <img
+                                    src={att.dataUrl}
+                                    alt={att.name}
+                                    referrerPolicy="no-referrer"
+                                    className="w-10 h-10 rounded object-cover border border-cyan-400/40"
+                                  />
+                                ) : (
+                                  <FileText className="w-4 h-4 text-cyan-300 shrink-0" aria-hidden="true" />
+                                )}
+                                <div className="min-w-0">
+                                  <div className="font-mono font-semibold text-cyan-100 truncate max-w-[180px]">
+                                    {att.name}
+                                  </div>
+                                  <div className="font-mono text-[10px] text-slate-400">
+                                    {att.kind === 'image' ? 'OBRAZ' : 'PLIK'} · {(att.size / 1024).toFixed(1)} KB
+                                  </div>
+                                </div>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+
+                        <div className="space-y-2">
+                          {contentParts.map((part, pIdx) =>
+                            'text' in part ? (
+                              <div
+                                key={pIdx}
+                                className="whitespace-pre-wrap break-words text-xs leading-relaxed text-slate-200 font-sans"
+                              >
+                                <AnsiText text={part.text} />
+                              </div>
+                            ) : (
+                              renderSvlUiSpec(part.widget, `${msg.id}-svlui-${pIdx}`)
+                            ),
+                          )}
                         </div>
+
+                        {/* AI-Sent & Generated Images via Available Services (Cloud Vision, Gemini Image, DALL-E 3, ChromaText 24-bit, Maps 3D) */}
+                        {msgGeneratedMedia.length > 0 && (
+                          <div
+                            data-testid={`jyn-ai-generated-media-${msg.id}`}
+                            className="space-y-2 pt-2 border-t border-fuchsia-500/30"
+                          >
+                            <div className="flex items-center justify-between gap-2 font-mono text-[10px] text-fuchsia-300">
+                              <span className="font-bold uppercase">
+                                🖼️ Obrazy przesłane przez AI ({msgGeneratedMedia.length}) · Usługi Wizyjne JYN_OS v4.2
+                              </span>
+                              <span className="text-emerald-300">OPTICAL_STREAM_VERIFIED</span>
+                            </div>
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                              {msgGeneratedMedia.map((media) => (
+                                <div
+                                  key={media.id}
+                                  data-testid={`jyn-ai-image-card-${media.id}`}
+                                  className="rounded-xl border border-cyan-500/40 bg-[#060B18] overflow-hidden flex flex-col justify-between"
+                                >
+                                  <div className="relative bg-[#03060E] border-b border-slate-800">
+                                    <img
+                                      src={media.imageUrl}
+                                      alt={media.title}
+                                      referrerPolicy="no-referrer"
+                                      className="w-full h-36 object-cover"
+                                    />
+                                    <span className="absolute top-2 right-2 rounded border border-cyan-400/60 bg-slate-950/85 px-1.5 py-0.5 font-mono text-[9px] font-bold text-cyan-200">
+                                      {media.resolution} · {media.model}
+                                    </span>
+                                  </div>
+                                  <div className="p-2.5 space-y-1.5">
+                                    <div className="font-mono text-[10px] font-semibold text-emerald-300 truncate">
+                                      Usługa: {media.serviceName || media.providerLabel}
+                                    </div>
+                                    <h5 className="text-xs font-bold text-cyan-100 leading-snug">{media.title}</h5>
+                                    <p className="text-[11px] text-slate-300 leading-snug">{media.caption}</p>
+                                    <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                                      <button
+                                        type="button"
+                                        disabled={chatSending}
+                                        onClick={() =>
+                                          void sendChatMessage(
+                                            `Przeanalizuj obraz "${media.title}" (${media.imageUrl}) w module Cloud Vision API v1 & Document AI OCR.`,
+                                            `🔍 Analiza Vision: ${media.title}`,
+                                            [
+                                              {
+                                                id: `att-${media.id}`,
+                                                name: `${media.id}.jpg`,
+                                                mimeType: 'image/jpeg',
+                                                size: 48200,
+                                                kind: 'image',
+                                                dataUrl: media.imageUrl,
+                                              },
+                                            ],
+                                            { sendImage: true },
+                                          )
+                                        }
+                                        className="px-2 py-1 rounded border border-cyan-500/45 bg-cyan-500/15 hover:bg-cyan-500/25 font-mono text-[10px] text-cyan-100 cursor-pointer"
+                                      >
+                                        🔍 Analizuj w Cloud Vision & OCR
+                                      </button>
+                                      <button
+                                        type="button"
+                                        disabled={chatSending}
+                                        onClick={() =>
+                                          void sendChatMessage(
+                                            `/chatgpt Przeanalizuj wizualnie obraz "${media.title}" przesłany przez usługę ${media.serviceName || media.providerLabel}.`,
+                                            `🟢 Wyślij obraz do ChatGPT`,
+                                            undefined,
+                                            { interlocutor: 'chatgpt', sendImage: true },
+                                          )
+                                        }
+                                        className="px-2 py-1 rounded border border-emerald-500/45 bg-emerald-500/15 hover:bg-emerald-500/25 font-mono text-[10px] text-emerald-200 cursor-pointer"
+                                      >
+                                        🟢 Przekaż do ChatGPT
+                                      </button>
+                                    </div>
+                                  </div>
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        )}
 
                         {/* Inline parsed [btn: Label | action] buttons */}
                         {inlineButtons.length > 0 && (
@@ -1047,10 +2107,10 @@ export function JynOsWorkspace({ activeSection: controlledSection, onSectionChan
                           </div>
                         )}
 
-                        {/* Interactive Generative UI Widgets attached to the message */}
+                        {/* Contextually Selected Interactive Generative UI Widgets (NEVER spamming unrelated widgets) */}
                         {!isUser && msgWidgets.length > 0 && (
                           <div className="space-y-2 pt-2 border-t border-slate-800/80">
-                            {msgWidgets.slice(0, 2).map((w) => renderGenerativeWidget(w, true))}
+                            {msgWidgets.map((w) => renderGenerativeWidget(w, true))}
                           </div>
                         )}
                       </div>
@@ -1063,25 +2123,204 @@ export function JynOsWorkspace({ activeSection: controlledSection, onSectionChan
                 <div className="flex items-center gap-2 text-cyan-300 text-xs font-mono px-2">
                   <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
                   <span>
-                    Jyn Mitek ({snapshot?.activeModel || 'svl364-apex-uncensored:latest'}) przetwarza odpowiedź w JYN_OS v3.2 (stream=OFF)…
+                    {JYN_OS_INTERLOCUTORS[snapshot?.activeInterlocutor || 'jyn']?.name || 'Jyn Mitek'} (
+                    {snapshot?.activeModel || 'svl364-apex-uncensored:latest'}) przetwarza odpowiedź w JYN_OS v4.2 (stream=OFF)…
                   </span>
                 </div>
               )}
               <div ref={chatEndRef} />
             </div>
 
+            {/* Hidden Multi-File & Multi-Image Input */}
+            <input
+              ref={fileInputRef}
+              id="jyn-os-multi-file-input"
+              data-testid="jyn-os-multi-file-input"
+              type="file"
+              multiple
+              accept="image/*,.pdf,.txt,.md,.json,.csv,.log,.py,.ts,.tsx,.js,.jsx,.yaml,.yml,.xml,.html,.css,.sh,.sql"
+              onChange={(e) => void handleFilesSelected(e)}
+              className="hidden"
+            />
+
+            {/* Queued Multi-File & Multi-Image Attachment Tray + Batch Module Analysis Bar */}
+            {queuedAttachments.length > 0 && (
+              <div
+                data-testid="jyn-os-attachment-tray"
+                className="shrink-0 border-t border-cyan-500/35 bg-[#081022] px-3 py-2.5 space-y-2"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 text-xs font-semibold text-cyan-200">
+                    <Paperclip className="w-3.5 h-3.5 text-cyan-400" aria-hidden="true" />
+                    <span>
+                      Załączono do analizy przez moduły: {queuedAttachments.length} elem. (
+                      {queuedAttachments.filter((a) => a.kind === 'image').length} obrazów ·{' '}
+                      {queuedAttachments.filter((a) => a.kind === 'file').length} plików)
+                    </span>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <button
+                      type="button"
+                      disabled={chatSending}
+                      onClick={() => fileInputRef.current?.click()}
+                      className="px-2 py-0.5 rounded border border-cyan-500/40 bg-cyan-500/15 hover:bg-cyan-500/25 font-mono text-[10px] text-cyan-100 cursor-pointer"
+                    >
+                      + Dodaj kolejne pliki / obrazy
+                    </button>
+                    <button
+                      type="button"
+                      disabled={chatSending}
+                      onClick={() => setQueuedAttachments([])}
+                      className="px-2 py-0.5 rounded border border-rose-500/40 bg-rose-500/15 hover:bg-rose-500/25 font-mono text-[10px] text-rose-200 cursor-pointer"
+                    >
+                      Wyczyść wszystkie
+                    </button>
+                  </div>
+                </div>
+
+                {/* Queued items preview list */}
+                <div className="flex flex-wrap items-center gap-2 max-h-28 overflow-y-auto">
+                  {queuedAttachments.map((att) => (
+                    <div
+                      key={att.id}
+                      data-testid={`jyn-queued-attachment-${att.name}`}
+                      className="flex items-center gap-2 rounded-lg border border-slate-700 bg-[#050810] px-2.5 py-1.5 text-[11px]"
+                    >
+                      {att.kind === 'image' && att.dataUrl ? (
+                        <img
+                          src={att.dataUrl}
+                          alt={att.name}
+                          referrerPolicy="no-referrer"
+                          className="w-7 h-7 rounded object-cover border border-cyan-500/40"
+                        />
+                      ) : (
+                        <FileText className="w-4 h-4 text-emerald-300 shrink-0" aria-hidden="true" />
+                      )}
+                      <div className="min-w-0">
+                        <div className="font-mono font-semibold text-slate-100 truncate max-w-[160px]">
+                          {att.name}
+                        </div>
+                        <div className="font-mono text-[9px] text-slate-400">
+                          {att.kind === 'image' ? 'OBRAZ' : 'PLIK'} · {(att.size / 1024).toFixed(1)} KB
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        aria-label={`Usuń załącznik ${att.name}`}
+                        onClick={() => setQueuedAttachments((prev) => prev.filter((x) => x.id !== att.id))}
+                        className="p-0.5 rounded hover:bg-slate-800 text-slate-400 hover:text-rose-300 cursor-pointer"
+                      >
+                        <X className="w-3.5 h-3.5" aria-hidden="true" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+
+                {/* 1-Click Batch Module Analysis Buttons for All Attached Files & Images */}
+                <div className="flex flex-wrap items-center gap-1.5 pt-1 border-t border-slate-800/80">
+                  <span className="font-mono text-[10px] text-slate-400 mr-1">Analizuj wszystkie przez moduł:</span>
+                  <button
+                    type="button"
+                    data-testid="jyn-batch-analyze-vision-btn"
+                    disabled={chatSending}
+                    onClick={() =>
+                      void sendChatMessage(
+                        `Przeanalizuj szczegółowo wszystkie załączone obrazy i pliki (${queuedAttachments.length}) w module Cloud Vision & Document AI OCR.`,
+                        '👁️ Analiza wsadowa Vision & OCR',
+                        undefined,
+                        { sendImage: true },
+                      )
+                    }
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-cyan-400/50 bg-cyan-500/20 hover:bg-cyan-500/30 text-[11px] font-semibold text-cyan-100 cursor-pointer"
+                  >
+                    <span>👁️ Cloud Vision & OCR ({queuedAttachments.length})</span>
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="jyn-batch-analyze-rag-btn"
+                    disabled={chatSending}
+                    onClick={() =>
+                      void sendChatMessage(
+                        `Zindeksuj i przeanalizuj wszystkie załączone pliki i obrazy (${queuedAttachments.length}) w Pamięci Wektorowej 128D RAG oraz wyciągnij kluczowe wnioski.`,
+                        '🧬 Indeksacja RAG 128D',
+                      )
+                    }
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-emerald-400/50 bg-emerald-500/20 hover:bg-emerald-500/30 text-[11px] font-semibold text-emerald-100 cursor-pointer"
+                  >
+                    <span>🧬 Pamięć 128D RAG ({queuedAttachments.length})</span>
+                  </button>
+                  <button
+                    type="button"
+                    data-testid="jyn-batch-analyze-gemini-btn"
+                    disabled={chatSending}
+                    onClick={() =>
+                      void sendChatMessage(
+                        `Wykonaj głęboką analizę multimodalną Gemini 2.5 Pro dla wszystkich ${queuedAttachments.length} załączonych plików i obrazów oraz wygeneruj tabelę podsumowującą [data_table: files].`,
+                        '🧠 Analiza multimodalna Gemini 2.5 Pro',
+                      )
+                    }
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-fuchsia-400/50 bg-fuchsia-500/20 hover:bg-fuchsia-500/30 text-[11px] font-semibold text-fuchsia-100 cursor-pointer"
+                  >
+                    <span>🧠 Gemini 2.5 Pro Multimodal ({queuedAttachments.length})</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={chatSending}
+                    onClick={() =>
+                      void sendChatMessage(
+                        `Przeprowadź audyt bezpieczeństwa Chronicle SIEM & Cloud Armor dla wszystkich ${queuedAttachments.length} załączonych plików i obrazów.`,
+                        '🛡️ Audyt bezpieczeństwa plików',
+                      )
+                    }
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md border border-amber-400/50 bg-amber-500/20 hover:bg-amber-500/30 text-[11px] font-semibold text-amber-100 cursor-pointer"
+                  >
+                    <span>🛡️ Audyt Chronicle SIEM ({queuedAttachments.length})</span>
+                  </button>
+                </div>
+              </div>
+            )}
+
             {/* Chat Input Form */}
             <form
               onSubmit={handleChatSubmit}
-              className="shrink-0 flex items-center gap-2 px-3 py-2.5 border-t border-cyan-500/25 bg-[#090E1B]"
+              className="shrink-0 flex flex-wrap items-center gap-2 px-3 py-2.5 border-t border-cyan-500/25 bg-[#090E1B]"
             >
               <label
                 htmlFor="jyn-os-chat-input"
                 className="font-mono text-xs font-semibold text-emerald-300 whitespace-nowrap shrink-0 flex items-center gap-1.5"
               >
                 <MessageSquare className="w-3.5 h-3.5 text-cyan-400" aria-hidden="true" />
-                <span>Jyn [PL]❯</span>
+                <span>
+                  {JYN_OS_INTERLOCUTORS[snapshot?.activeInterlocutor || 'jyn']?.shortName || 'Jyn'} [PL]❯
+                </span>
               </label>
+              <button
+                type="button"
+                data-testid="jyn-attach-files-btn"
+                disabled={chatSending || restarting}
+                onClick={() => fileInputRef.current?.click()}
+                title="Załącz wiele plików i obrazów do analizy przez moduły (Cloud Vision, Document AI, RAG 128D, Gemini Pro)"
+                className="inline-flex items-center gap-1.5 px-2.5 py-2 rounded-md border border-cyan-500/40 bg-cyan-500/15 hover:bg-cyan-500/25 text-xs font-medium text-cyan-100 whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                <Paperclip className="w-3.5 h-3.5 text-cyan-300" aria-hidden="true" />
+                <span>Załącz pliki / obrazy</span>
+                {queuedAttachments.length > 0 && (
+                  <span className="rounded-full bg-cyan-400 px-1.5 py-0.2 font-mono text-[10px] font-bold text-slate-950">
+                    {queuedAttachments.length}
+                  </span>
+                )}
+              </button>
+              <button
+                type="button"
+                data-testid="jyn-load-sample-attachments-btn"
+                disabled={chatSending || restarting}
+                onClick={loadSampleMultiAttachments}
+                title="Załaduj pakiet testowy: 2 obrazy pokładowe + 2 pliki dokumentów SVL-364 do analizy wsadowej"
+                className="inline-flex items-center gap-1 px-2 py-2 rounded-md border border-fuchsia-500/35 bg-fuchsia-500/15 hover:bg-fuchsia-500/25 font-mono text-[11px] text-fuchsia-200 whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                <ImageIcon className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>+2 obrazy i +2 pliki</span>
+              </button>
               <input
                 ref={chatInputRef}
                 id="jyn-os-chat-input"
@@ -1090,16 +2329,16 @@ export function JynOsWorkspace({ activeSection: controlledSection, onSectionChan
                 onChange={(e) => setChatInput(e.target.value)}
                 autoComplete="off"
                 disabled={chatSending || restarting}
-                placeholder="Napisz wiadomość do Jyn Mitek, kliknij przycisk UI AI powyżej lub wpisz komendę (/google, /kanaly, /ui, /vision, /status)…"
-                className="flex-1 min-w-0 bg-[#050810] border border-slate-700/90 focus:border-cyan-400 rounded-md px-3 py-2 text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none"
+                placeholder={`Napisz wiadomość do ${JYN_OS_INTERLOCUTORS[snapshot?.activeInterlocutor || 'jyn']?.name || 'Jyn Mitek'}, wywołaj /chatgpt lub /codex, lub poproś AI o przesłanie obrazu…`}
+                className="flex-1 min-w-[200px] bg-[#050810] border border-slate-700/90 focus:border-cyan-400 rounded-md px-3 py-2 text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none"
               />
               <button
                 type="submit"
-                disabled={!chatInput.trim() || chatSending || restarting}
+                disabled={(!chatInput.trim() && queuedAttachments.length === 0) || chatSending || restarting}
                 className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md bg-cyan-600 hover:bg-cyan-500 disabled:opacity-45 text-xs font-semibold text-white whitespace-nowrap shrink-0 transition-colors cursor-pointer"
               >
                 <Send className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>Wyślij</span>
+                <span>{queuedAttachments.length > 0 ? `Wyślij (${queuedAttachments.length})` : 'Wyślij'}</span>
               </button>
             </form>
           </section>
@@ -1121,7 +2360,7 @@ export function JynOsWorkspace({ activeSection: controlledSection, onSectionChan
                 }`}
               >
                 <Radio className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>Kanały AI ({aiChannels.length || 12})</span>
+                <span>Kanały AI ({aiChannels.length || 23})</span>
               </button>
               <button
                 type="button"
@@ -1133,10 +2372,11 @@ export function JynOsWorkspace({ activeSection: controlledSection, onSectionChan
                 }`}
               >
                 <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>Biblioteka UI ({uiButtons.length || 14})</span>
+                <span>Biblioteka UI ({uiButtons.length || 40})</span>
               </button>
               <button
                 type="button"
+                data-testid="jyn-right-tab-models"
                 onClick={() => setChatRightTab('models')}
                 className={`flex-1 inline-flex items-center justify-center gap-1 px-2 py-2 text-[11px] font-medium rounded-t-md border-b-2 transition-colors cursor-pointer ${
                   chatRightTab === 'models'
@@ -1145,20 +2385,20 @@ export function JynOsWorkspace({ activeSection: controlledSection, onSectionChan
                 }`}
               >
                 <Server className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>Modele ({snapshot?.ollama.catalog.length ?? 13})</span>
+                <span>Silniki & Modele (46)</span>
               </button>
             </div>
 
-            {/* TAB 1: 12 AI CHANNELS + SVL KERNEL CHANNELS */}
+            {/* TAB 1: 23 AI CHANNELS + SVL KERNEL CHANNELS */}
             {chatRightTab === 'channels' && (
               <div className="flex-1 min-h-0 overflow-y-auto p-2.5 space-y-2">
                 <div className="rounded-lg border border-cyan-500/30 bg-[#0B1222] p-2.5 space-y-1">
                   <div className="flex items-center justify-between text-xs font-bold text-cyan-200">
-                    <span>12 Kanałów AI (Antigravity v3.2)</span>
-                    <span className="font-mono text-[10px] text-emerald-300">LIVE_DUPLEX · $12,000</span>
+                    <span>23 Kanały AI (Aetheria v4.2)</span>
+                    <span className="font-mono text-[10px] text-emerald-300">LIVE_DUPLEX · $23,000</span>
                   </div>
                   <p className="text-[11px] text-slate-400">
-                    Każdy kanał CH-01..CH-12 jest spięty z dedykowanym modułem o budżecie $1000.00 USD.
+                    Każdy kanał CH-01..CH-23 jest spięty z dedykowanym modułem o budżecie $1000.00 USD.
                   </p>
                 </div>
 
@@ -1234,7 +2474,7 @@ export function JynOsWorkspace({ activeSection: controlledSection, onSectionChan
                       {interactiveUi?.library || 'JYN Generative UI Pro Suite'}
                     </span>
                     <span className="font-mono text-[10px] text-emerald-300">
-                      v{interactiveUi?.version || '3.2.0-enterprise'}
+                      v{interactiveUi?.version || '4.2.0-offworld-duplex'}
                     </span>
                   </div>
                   <p className="text-[11px] text-slate-300">
@@ -1246,39 +2486,105 @@ export function JynOsWorkspace({ activeSection: controlledSection, onSectionChan
               </div>
             )}
 
-            {/* TAB 3: 13 SVL-364 MODELS */}
+            {/* TAB 3: 4 AI ENGINES & 46 AVAILABLE MODELS (OLLAMA LOCAL, OLLAMA BACKUP, GEMINI API, OPENAI API) */}
             {chatRightTab === 'models' && (
-              <div className="flex-1 min-h-0 overflow-y-auto p-2.5 space-y-1.5">
-                {(snapshot?.ollama.catalog || []).map((model) => {
-                  const isSelected = snapshot?.activeModel === model.name;
+              <div
+                data-testid="jyn-os-engines-models-directory"
+                className="flex-1 min-h-0 overflow-y-auto p-2.5 space-y-3"
+              >
+                <div className="rounded-lg border border-emerald-500/35 bg-[#0A1822] p-2.5 space-y-1.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-bold text-emerald-200">
+                      Wybór Silnika AI & Katalog 46 Modeli
+                    </span>
+                    <span className="rounded border border-emerald-500/40 bg-emerald-500/15 px-1.5 py-0.5 font-mono text-[10px] text-emerald-300">
+                      4 SILNIKI ONLINE
+                    </span>
+                  </div>
+                  <div className="font-mono text-[10px] text-cyan-200">
+                    Aktywny: <strong>{(snapshot?.activeEngine || 'ollama_local').toUpperCase()}</strong> · Model:{' '}
+                    <strong>{snapshot?.activeModel || 'svl364-apex-uncensored:latest'}</strong>
+                  </div>
+                </div>
+
+                {(snapshot?.engines?.providers || getAllEngineProviders()).map((provider) => {
+                  const isEngineActive = (snapshot?.activeEngine || 'ollama_local') === provider.id;
                   return (
                     <div
-                      key={model.name}
-                      className={`rounded-md border p-2 space-y-1 ${
-                        isSelected
-                          ? 'border-cyan-400/60 bg-cyan-950/25'
-                          : 'border-slate-800 bg-[#0B1120]'
+                      key={provider.id}
+                      data-testid={`jyn-engine-card-${provider.id}`}
+                      className={`rounded-lg border p-2.5 space-y-2 ${
+                        isEngineActive
+                          ? 'border-cyan-400/70 bg-[#0B172A]'
+                          : 'border-slate-800 bg-[#0A101E]'
                       }`}
                     >
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="font-mono text-[11px] font-semibold text-slate-100 truncate">
-                          {model.name}
-                        </span>
-                        <div className="flex items-center gap-1 shrink-0">
-                          <span className="rounded border border-slate-700 bg-[#070B15] px-1.5 py-0.5 font-mono text-[10px] text-slate-300">
-                            {model.parameter_size}
-                          </span>
-                          <button
-                            type="button"
-                            disabled={Boolean(serviceBusy) || chatSending}
-                            onClick={() => void runServiceAction('ollama_model', { model: model.name })}
-                            className="px-1.5 py-0.5 rounded border border-cyan-500/40 bg-cyan-500/15 hover:bg-cyan-500/25 disabled:opacity-50 font-mono text-[10px] text-cyan-200 cursor-pointer"
-                          >
-                            {isSelected ? 'aktywny' : 'wybierz'}
-                          </button>
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="space-y-0.5">
+                          <div className="flex items-center gap-1.5">
+                            <span className="text-xs font-bold text-slate-100">{provider.name}</span>
+                            <span className="rounded border border-emerald-500/40 bg-emerald-500/15 px-1.5 py-0.2 font-mono text-[9px] text-emerald-300">
+                              ONLINE · {provider.models.length} modeli
+                            </span>
+                          </div>
+                          <div className="font-mono text-[10px] text-cyan-300">{provider.endpoint}</div>
                         </div>
+                        <button
+                          type="button"
+                          disabled={Boolean(serviceBusy) || chatSending}
+                          onClick={() => void runServiceAction('select_engine', { engine: provider.id })}
+                          className={`px-2 py-1 rounded border font-mono text-[10px] shrink-0 cursor-pointer ${
+                            isEngineActive
+                              ? 'border-emerald-400 bg-emerald-500/25 text-emerald-100 font-bold'
+                              : 'border-cyan-500/40 bg-cyan-500/15 hover:bg-cyan-500/25 text-cyan-200'
+                          }`}
+                        >
+                          {isEngineActive ? '✓ Aktywny Silnik' : 'Przełącz silnik'}
+                        </button>
                       </div>
-                      <p className="text-[11px] text-slate-400">{model.role}</p>
+                      <p className="text-[11px] text-slate-400">{provider.description}</p>
+
+                      <div className="space-y-1 pt-1 border-t border-slate-800/80">
+                        {provider.models.map((mod) => {
+                          const isModelSelected =
+                            isEngineActive && snapshot?.activeModel === mod.id;
+                          return (
+                            <div
+                              key={`${provider.id}-${mod.id}`}
+                              className={`rounded border p-1.5 space-y-0.5 ${
+                                isModelSelected
+                                  ? 'border-cyan-400/60 bg-cyan-950/35'
+                                  : 'border-slate-800/90 bg-[#070B14]'
+                              }`}
+                            >
+                              <div className="flex items-center justify-between gap-1.5">
+                                <span className="font-mono text-[11px] font-semibold text-slate-100 truncate">
+                                  {mod.id}
+                                </span>
+                                <div className="flex items-center gap-1 shrink-0">
+                                  <span className="rounded border border-slate-700 bg-[#050810] px-1 py-0.2 font-mono text-[9px] text-slate-300">
+                                    {mod.params}
+                                  </span>
+                                  <button
+                                    type="button"
+                                    disabled={Boolean(serviceBusy) || chatSending}
+                                    onClick={() =>
+                                      void runServiceAction('select_engine', {
+                                        engine: provider.id,
+                                        model: mod.id,
+                                      })
+                                    }
+                                    className="px-1.5 py-0.5 rounded border border-cyan-500/40 bg-cyan-500/15 hover:bg-cyan-500/25 disabled:opacity-50 font-mono text-[9px] text-cyan-200 cursor-pointer"
+                                  >
+                                    {isModelSelected ? 'AKTYWNY' : 'Wybierz'}
+                                  </button>
+                                </div>
+                              </div>
+                              <p className="text-[10px] text-slate-400">{mod.role}</p>
+                            </div>
+                          );
+                        })}
+                      </div>
                     </div>
                   );
                 })}
@@ -1296,9 +2602,9 @@ export function JynOsWorkspace({ activeSection: controlledSection, onSectionChan
           data-testid="jyn-os-modules-section"
           className="flex-1 min-h-0 overflow-y-auto p-4 space-y-5"
         >
-          {/* Top Enterprise Wallet Banner ($12,000.00 USD · $1000.00 / module) */}
+          {/* Top Enterprise Wallet Banner ($23,000.00 USD · $1000.00 / module) */}
           <section
-            aria-label="Portfel Enterprise Google & AI Hub"
+            aria-label="Portfel Enterprise Google, OpenAI & Aetheria Hub"
             className="rounded-xl border border-emerald-500/35 bg-gradient-to-r from-[#071520] via-[#091826] to-[#0A1324] p-4 space-y-3"
           >
             <div className="flex flex-wrap items-center justify-between gap-3">
@@ -1306,13 +2612,13 @@ export function JynOsWorkspace({ activeSection: controlledSection, onSectionChan
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="inline-flex items-center gap-1.5 rounded border border-emerald-400/50 bg-emerald-500/20 px-2 py-0.5 font-mono text-xs font-bold text-emerald-200">
                     <Wallet className="w-3.5 h-3.5" aria-hidden="true" />
-                    PORTFEL ENTERPRISE: ${Number(googleHub?.wallet?.balance_usd ?? 12000).toFixed(2)} USD
+                    PORTFEL ENTERPRISE: ${Number(googleHub?.wallet?.balance_usd ?? 23000).toFixed(2)} USD
                   </span>
                   <span className="rounded border border-cyan-400/40 bg-cyan-500/15 px-2 py-0.5 font-mono text-xs font-semibold text-cyan-200">
                     ${Number(googleHub?.perModuleBudgetUsd ?? 1000).toFixed(2)} USD / MODUŁ
                   </span>
                   <span className="rounded border border-violet-400/40 bg-violet-500/15 px-2 py-0.5 font-mono text-xs text-violet-200">
-                    {googleHub?.servicesCount ?? 12}/12 MODUŁÓW AKTYWNYCH
+                    {googleHub?.servicesCount ?? 23}/23 MODUŁY AKTYWNE
                   </span>
                 </div>
                 <p className="text-xs text-slate-300">
@@ -1330,7 +2636,7 @@ export function JynOsWorkspace({ activeSection: controlledSection, onSectionChan
                   className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-emerald-400/60 bg-emerald-500/20 hover:bg-emerald-500/30 disabled:opacity-50 text-xs font-semibold text-emerald-100 cursor-pointer"
                 >
                   <CreditCard className="w-3.5 h-3.5" aria-hidden="true" />
-                  <span>Doładuj wszystkie 12 modułów ($1000/moduł)</span>
+                  <span>Doładuj wszystkie 23 moduły ($1000/moduł)</span>
                 </button>
                 <button
                   type="button"
@@ -1350,10 +2656,10 @@ export function JynOsWorkspace({ activeSection: controlledSection, onSectionChan
               <span className="text-xs text-slate-300 font-mono">Skarbiec Google API Vault:</span>
               <input
                 type="password"
-                aria-label="Klucz Google API dla 12 modułów JYN_OS"
+                aria-label="Klucz Google API dla 23 modułów JYN_OS"
                 value={googleApiKeyInput}
                 onChange={(e) => setGoogleApiKeyInput(e.target.value)}
-                placeholder="Wklej nowy klucz Google API (AIza...), aby zaktualizować skarbiec dla wszystkich 12 modułów…"
+                placeholder="Wklej nowy klucz Google API (AIza...), aby zaktualizować skarbiec dla wszystkich 23 modułów…"
                 className="flex-1 min-w-[220px] bg-[#050810] border border-slate-700 rounded-md px-2.5 py-1 text-xs font-mono text-slate-200 focus:outline-none focus:border-cyan-400"
               />
               <button
@@ -1371,16 +2677,16 @@ export function JynOsWorkspace({ activeSection: controlledSection, onSectionChan
             </div>
           </section>
 
-          {/* 12 Enterprise Google & AI Modules Grid ($1000/module) */}
-          <section aria-label="12 Modułów Google & AI Enterprise">
+          {/* 23 Enterprise Google, OpenAI & Aetheria Modules Grid ($1000/module) */}
+          <section aria-label="23 Moduły Google, OpenAI & Aetheria Enterprise">
             <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
               <div>
                 <h2 className="text-sm font-bold text-cyan-200 flex items-center gap-2">
                   <Cpu className="w-4 h-4 text-cyan-400" aria-hidden="true" />
-                  12 Modułów Google & AI Enterprise ($1000.00 USD / moduł · Antigravity v3.2)
+                  23 Moduły Google, OpenAI & Aetheria Enterprise ($1000.00 USD / moduł · JYN_OS v4.2)
                 </h2>
                 <p className="text-xs text-slate-400">
-                  Wszystkie 12 modułów dodanych w JYN_OS/google_services_hub.py wraz z kanałami CH-01..CH-12.
+                  Wszystkie 23 moduły z JYN_OS/google_services_hub.py (w tym Static IP, Google HA VPN, BeyondCorp, Cloud Armor, HSM/KMS, ChromaText Pro 24-bit, OpenAI ChatGPT Business/Codex/Work i Secondary API) wraz z kanałami CH-01..CH-23.
                 </p>
               </div>
               <button
@@ -1389,7 +2695,7 @@ export function JynOsWorkspace({ activeSection: controlledSection, onSectionChan
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-fuchsia-500/40 bg-fuchsia-500/15 hover:bg-fuchsia-500/25 text-xs font-semibold text-fuchsia-200 cursor-pointer"
               >
                 <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>Otwórz Bibliotekę UI AI (14 przycisków)</span>
+                <span>Otwórz Bibliotekę UI AI ({uiButtons.length || 41} przycisków)</span>
               </button>
             </div>
 
@@ -1476,11 +2782,11 @@ export function JynOsWorkspace({ activeSection: controlledSection, onSectionChan
             </div>
           </section>
 
-          {/* 12 AI Channels + SVL Kernel Conversations */}
-          <section aria-label="12 Kanałów Komunikacji AI i Kanały Jądra SVL" className="space-y-3">
+          {/* 23 AI Channels + SVL Kernel Conversations */}
+          <section aria-label="23 Kanały Komunikacji AI i Kanały Jądra SVL" className="space-y-3">
             <h2 className="text-sm font-bold text-cyan-200 flex items-center gap-2">
               <Radio className="w-4 h-4 text-emerald-400" aria-hidden="true" />
-              Kanały Komunikacji AI (12 Kanałów LIVE_DUPLEX CH-01..CH-12 + {kernelChannels.length} Kanały Jądra SVL)
+              Kanały Komunikacji AI ({aiChannels.length || 23} Kanałów LIVE_DUPLEX CH-01..CH-23 + {kernelChannels.length} Kanały Jądra SVL)
             </h2>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
               {aiChannels.map((ch) => {
@@ -1765,34 +3071,67 @@ export function JynOsWorkspace({ activeSection: controlledSection, onSectionChan
               </p>
             </div>
 
-            {/* Interactive Vision Inspector Input Bar */}
-            <div className="rounded-xl border border-cyan-500/30 bg-[#0A1222] p-3 flex flex-wrap items-center gap-2">
-              <span className="font-mono text-xs font-semibold text-cyan-300">
-                Źródło obrazu Vision / OCR:
-              </span>
-              <input
-                type="text"
-                aria-label="Ścieżka lub strumień obrazu dla Google Cloud Vision"
-                value={visionPathInput}
-                onChange={(e) => setVisionPathInput(e.target.value)}
-                className="flex-1 min-w-[220px] bg-[#050810] border border-slate-700 rounded-md px-2.5 py-1 text-xs font-mono text-slate-200 focus:outline-none focus:border-cyan-400"
-              />
-              <button
-                type="button"
-                disabled={chatSending}
-                onClick={() => void triggerInteractiveAction('module:vision_scan', '👁️ Analiza Obrazu Vision')}
-                className="px-3 py-1 rounded-md border border-cyan-400/50 bg-cyan-500/20 hover:bg-cyan-500/30 text-xs font-semibold text-cyan-100 cursor-pointer"
-              >
-                👁️ Analiza Obrazu Vision
-              </button>
-              <button
-                type="button"
-                disabled={chatSending}
-                onClick={() => void triggerInteractiveAction('module:vision_ocr', '📄 Skanuj Dokument OCR')}
-                className="px-3 py-1 rounded-md border border-emerald-400/50 bg-emerald-500/20 hover:bg-emerald-500/30 text-xs font-semibold text-emerald-100 cursor-pointer"
-              >
-                📄 Skanuj Dokument OCR
-              </button>
+            {/* Interactive Vision & Multi-File Module Analyzer Bar */}
+            <div className="rounded-xl border border-cyan-500/30 bg-[#0A1222] p-3 space-y-2.5">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="font-mono text-xs font-semibold text-cyan-300">
+                  Wieloplikowy Analizator Modułowy (Vision / OCR / RAG 128D):
+                </span>
+                <input
+                  type="text"
+                  aria-label="Ścieżka lub strumień obrazu dla Google Cloud Vision"
+                  value={visionPathInput}
+                  onChange={(e) => setVisionPathInput(e.target.value)}
+                  className="flex-1 min-w-[200px] bg-[#050810] border border-slate-700 rounded-md px-2.5 py-1 text-xs font-mono text-slate-200 focus:outline-none focus:border-cyan-400"
+                />
+                <button
+                  type="button"
+                  disabled={chatSending}
+                  onClick={() => fileInputRef.current?.click()}
+                  className="inline-flex items-center gap-1.5 px-3 py-1 rounded-md border border-cyan-400/50 bg-cyan-500/20 hover:bg-cyan-500/30 text-xs font-semibold text-cyan-100 cursor-pointer"
+                >
+                  <Paperclip className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>Wybierz wiele plików i obrazów ({queuedAttachments.length})</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={chatSending}
+                  onClick={loadSampleMultiAttachments}
+                  className="px-2.5 py-1 rounded-md border border-fuchsia-400/50 bg-fuchsia-500/20 hover:bg-fuchsia-500/30 text-xs font-semibold text-fuchsia-100 cursor-pointer"
+                >
+                  🧪 Załaduj 2 obrazy + 2 pliki
+                </button>
+                <button
+                  type="button"
+                  disabled={chatSending}
+                  onClick={() => void triggerInteractiveAction('module:vision_scan', '👁️ Analiza Obrazu Vision')}
+                  className="px-3 py-1 rounded-md border border-cyan-400/50 bg-cyan-500/20 hover:bg-cyan-500/30 text-xs font-semibold text-cyan-100 cursor-pointer"
+                >
+                  👁️ Analiza Vision ({queuedAttachments.length || 1})
+                </button>
+                <button
+                  type="button"
+                  disabled={chatSending}
+                  onClick={() => void triggerInteractiveAction('module:vision_ocr', '📄 Skanuj Dokument OCR')}
+                  className="px-3 py-1 rounded-md border border-emerald-400/50 bg-emerald-500/20 hover:bg-emerald-500/30 text-xs font-semibold text-emerald-100 cursor-pointer"
+                >
+                  📄 Skanuj Dokumenty OCR ({queuedAttachments.length || 1})
+                </button>
+              </div>
+              {queuedAttachments.length > 0 && (
+                <div className="flex flex-wrap items-center gap-2 pt-1 border-t border-slate-800">
+                  {queuedAttachments.map((att) => (
+                    <span
+                      key={att.id}
+                      className="inline-flex items-center gap-1.5 rounded border border-cyan-500/35 bg-[#050810] px-2 py-1 font-mono text-[10px] text-cyan-200"
+                    >
+                      <span>{att.kind === 'image' ? '🖼️' : '📄'}</span>
+                      <span>{att.name}</span>
+                      <span className="text-slate-400">({(att.size / 1024).toFixed(1)} KB)</span>
+                    </span>
+                  ))}
+                </div>
+              )}
             </div>
 
             <div className="space-y-3">
@@ -1880,6 +3219,117 @@ export function JynOsWorkspace({ activeSection: controlledSection, onSectionChan
                   </div>
                 </div>
               ))}
+            </div>
+          </section>
+
+          {/* 4 AI Engines & 46 Models Full Catalog in Services View */}
+          <section
+            aria-label="Silniki AI i Pełny Katalog 46 Modeli (Ollama Lokalna, Ollama Zapas, Gemini API, OpenAI API)"
+            data-testid="jyn-os-services-engines-catalog"
+            className="rounded-xl border border-cyan-500/35 bg-[#081020] p-4 space-y-3"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 className="text-sm font-bold text-cyan-200 flex items-center gap-2">
+                  <Cpu className="w-4 h-4 text-emerald-400" aria-hidden="true" />
+                  Wybór Silnika AI & Dostępne Modele (Ollama Lokalna :11434 · Ollama Zapas :11435 · Google Gemini API · OpenAI API)
+                </h3>
+                <p className="text-xs text-slate-400">
+                  Aktywny silnik: <strong className="text-emerald-300">{(snapshot?.activeEngine || 'ollama_local').toUpperCase()}</strong> ·
+                  Aktywny model: <strong className="font-mono text-cyan-200">{snapshot?.activeModel || 'svl364-apex-uncensored:latest'}</strong> ·
+                  Wszystkie 23 moduły ($23,000.00 USD) i 65 narzędzi MCP są zintegrowane z każdym silnikiem.
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={Boolean(serviceBusy)}
+                onClick={() => void runServiceAction('test_all_services')}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-emerald-400/50 bg-emerald-500/20 hover:bg-emerald-500/30 text-xs font-semibold text-emerald-100 cursor-pointer"
+              >
+                <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>Przetestuj Wszystkie 4 Silniki i 23 Usługi</span>
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3">
+              {(snapshot?.engines?.providers || getAllEngineProviders()).map((provider) => {
+                const isEngineActive = (snapshot?.activeEngine || 'ollama_local') === provider.id;
+                return (
+                  <div
+                    key={provider.id}
+                    className={`rounded-xl border p-3 flex flex-col justify-between gap-2.5 ${
+                      isEngineActive
+                        ? 'border-emerald-400/70 bg-[#0A1A28]'
+                        : 'border-slate-800 bg-[#0A101E]'
+                    }`}
+                  >
+                    <div className="space-y-1.5">
+                      <div className="flex items-start justify-between gap-2">
+                        <div>
+                          <span className="rounded border border-cyan-500/40 bg-cyan-500/15 px-1.5 py-0.5 font-mono text-[10px] font-bold text-cyan-200">
+                            {provider.badge}
+                          </span>
+                          <h4 className="text-xs font-bold text-slate-100 mt-1">{provider.name}</h4>
+                        </div>
+                        <span className="rounded border border-emerald-500/40 bg-emerald-500/15 px-1.5 py-0.5 font-mono text-[10px] text-emerald-300 shrink-0">
+                          {provider.models.length} modeli
+                        </span>
+                      </div>
+                      <div className="font-mono text-[10px] text-cyan-300 truncate">{provider.endpoint}</div>
+                      <p className="text-[11px] text-slate-400">{provider.description}</p>
+
+                      <div className="max-h-56 overflow-y-auto space-y-1 pt-1 border-t border-slate-800 pr-1">
+                        {provider.models.map((mod) => {
+                          const isModelSelected = isEngineActive && snapshot?.activeModel === mod.id;
+                          return (
+                            <div
+                              key={`${provider.id}-${mod.id}`}
+                              className={`rounded border px-2 py-1 flex items-center justify-between gap-1.5 ${
+                                isModelSelected
+                                  ? 'border-emerald-400/60 bg-emerald-950/35'
+                                  : 'border-slate-800 bg-[#060A14]'
+                              }`}
+                            >
+                              <div className="min-w-0">
+                                <div className="font-mono text-[10px] font-semibold text-slate-100 truncate">
+                                  {mod.id}
+                                </div>
+                                <div className="text-[9px] text-slate-400 truncate">{mod.role}</div>
+                              </div>
+                              <button
+                                type="button"
+                                disabled={Boolean(serviceBusy)}
+                                onClick={() =>
+                                  void runServiceAction('select_engine', {
+                                    engine: provider.id,
+                                    model: mod.id,
+                                  })
+                                }
+                                className="px-1.5 py-0.5 rounded border border-cyan-500/40 bg-cyan-500/15 hover:bg-cyan-500/25 font-mono text-[9px] text-cyan-200 shrink-0 cursor-pointer"
+                              >
+                                {isModelSelected ? 'AKTYWNY' : 'Użyj'}
+                              </button>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+
+                    <button
+                      type="button"
+                      disabled={Boolean(serviceBusy)}
+                      onClick={() => void runServiceAction('select_engine', { engine: provider.id })}
+                      className={`w-full py-1.5 rounded-md border font-mono text-[11px] font-semibold cursor-pointer ${
+                        isEngineActive
+                          ? 'border-emerald-400 bg-emerald-500/25 text-emerald-100'
+                          : 'border-cyan-500/45 bg-cyan-500/15 hover:bg-cyan-500/25 text-cyan-100'
+                      }`}
+                    >
+                      {isEngineActive ? `✓ Aktywny: ${provider.shortLabel}` : `Aktywuj ${provider.shortLabel}`}
+                    </button>
+                  </div>
+                );
+              })}
             </div>
           </section>
 
@@ -2418,9 +3868,29 @@ export function JynOsWorkspace({ activeSection: controlledSection, onSectionChan
         </div>
       )}
 
+      {/* =====================================================================
+          SECTION: STAR_1 NEXUS (ALLIANCE PLATFORM · NEXUS-EDIT COPILOT+ · UCL)
+         ===================================================================== */}
+      {activeSection === 'star1_nexus' && (
+        <Star1NexusPanel
+          rebuildBusy={serviceBusy === 'backend_rebuild'}
+          onBackendRebuild={async () => {
+            await runServiceAction('backend_rebuild');
+          }}
+          onAskAiAboutNexus={(prompt) => {
+            setSection('chat');
+            void sendChatMessage(prompt, '🌐 STAR_1 NEXUS + Codex', undefined, {
+              interlocutor: 'codex',
+              sendImage: true,
+            });
+          }}
+        />
+      )}
+
       {/* Hidden section switcher helpers if rendered standalone */}
       <div className="sr-only">
         <button type="button" onClick={() => setSection('chat')}>Czat JYN_OS</button>
+        <button type="button" onClick={() => setSection('star1_nexus')}>STAR_1 NEXUS</button>
         <button type="button" onClick={() => setSection('modules')}>Moduły JYN_OS</button>
         <button type="button" onClick={() => setSection('ui_kit')}>Biblioteka UI AI JYN_OS</button>
         <button type="button" onClick={() => setSection('services')}>Usługi JYN_OS</button>
